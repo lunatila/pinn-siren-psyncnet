@@ -90,3 +90,7 @@ Fig. 4) is the reference for comparing a new run.
 ## Citation
 
 If you use this code, please cite the paper above (the full reference will be added upon publication).
+
+## License
+
+MIT; see [LICENSE](LICENSE).
