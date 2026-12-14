@@ -14,7 +14,7 @@ from .train import float64_predictor
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description='Evaluate trained Buckley-Leverett SIREN models against the Welge solution (metrics of the paper).', formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", required=True, choices=sorted(bl.CASES))
     ap.add_argument("models", nargs="+")
     a = ap.parse_args(argv)

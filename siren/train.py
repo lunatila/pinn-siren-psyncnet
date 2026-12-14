@@ -100,7 +100,7 @@ def done(run_dir):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description='Train SIREN PINNs.', formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("problem", choices=sorted(PROBLEMS))
     ap.add_argument("--case", choices=sorted(buckley_leverett.CASES), help="Buckley-Leverett case")
     ap.add_argument("--omegas", type=float, nargs="+", help="omega_0 values (default: the value of the paper)")

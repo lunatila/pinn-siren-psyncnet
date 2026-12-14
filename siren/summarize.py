@@ -37,7 +37,7 @@ def summarize(root):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description='Mean and sample standard deviation over seeds, one row per omega_0 (and loss-weight variant).', formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root")
     a = ap.parse_args(argv)
     rows = summarize(a.root)

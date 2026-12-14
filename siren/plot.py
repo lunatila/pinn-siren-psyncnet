@@ -15,7 +15,7 @@ from .problems import PROBLEMS, buckley_leverett
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description='Predicted and reference profiles of one run at a few times.', formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
     ap.add_argument("--snapshot", default="lbfgs_final")
     ap.add_argument("--times", type=float, nargs="+", default=[0.12, 0.23, 0.35, 0.47])
