@@ -1,4 +1,3 @@
-"""Burgers' equation u_t + u u_x = nu u_xx, x in [-1, 1], t in [0, 1], u(x, 0) = -sin(pi x), u(+-1, t) = 0."""
 import numpy as np
 import torch
 

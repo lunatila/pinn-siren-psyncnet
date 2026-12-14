@@ -1,7 +1,3 @@
-"""Predicted and reference profiles of one run at a few times.
-
-    python -m siren.plot results/siren/burgers/omega_6/seed_42 --times 0.25 0.5 0.75 0.99
-"""
 import argparse
 import json
 import os

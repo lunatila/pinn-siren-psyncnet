@@ -1,7 +1,3 @@
-"""Evaluate trained Buckley-Leverett SIREN models against the Welge solution (metrics of the paper).
-
-    python -m siren.evaluate_bl --case convex path/to/model_final.pth [more .pth files]
-"""
 import argparse
 import json
 

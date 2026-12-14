@@ -1,30 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Evolução da solução |h| ao longo do treinamento para a melhor configuração (maior R2: depth=6, width=100).
-
-Treina com AdaBelief + L-BFGS (mesmos pontos/seed de estudo_arquitetura.py: N_f = 10 000, LHS), salva
-checkpoints e plota, para cada um, o otimizador/iteração à esquerda e os cortes Exata (NLS.mat) x PINN
-em t = 0.59, 0.79, 0.98.
-
-O que reproduz
---------------
-A figura da evolução da solução da PINN de Schrödinger do Material Suplementar do artigo, que usa três
-das figuras geradas: comparison_exact_pinn_schrodinger_adabelief_ep500.png, ..._lbfgs_step3000.png e
-..._FINAL.png (rodada com MSE final 3.03e-06). A iteração escrita em cada figura é a acumulada do
-treinamento: "LBFGS, Iteration 3000" são as 2000 iterações do AdaBelief mais 1000 avaliações da perda
-no L-BFGS.
-
-Como rodar
-----------
-    python comparacao_checkpoints_melhor.py              # semente 1234 (a do artigo)
-    python comparacao_checkpoints_melhor.py --seed 0 --saida resultados_arquitetura/seed_0
-
-Saída (pasta --saida; padrão: resultados_arquitetura/seed_<semente>/, a mesma de estudo_arquitetura.py):
-checkpoints_melhor_d6_w100/*.pt e figs_high_quality/comparison_exact_pinn_schrodinger_*.png; as métricas
-finais (MSE, L2 rel, R2) são impressas na tela.
-
-O script não fixa aritmética determinística na GPU: o resultado final varia um pouco de uma execução
-para outra, e o número de avaliações do L-BFGS (e, portanto, de figuras) também pode variar.
-"""
 import os
 import argparse
 import numpy as np
@@ -35,9 +8,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from adabelief_pytorch import AdaBelief
 
-# ----- linha de comando (os valores padrão são os da rodada do artigo) -----
-# As opções são as de estudo_arquitetura.py, que as lê de novo da linha de comando ao ser importado
-# logo abaixo (lá ficam a semente, os pontos de treino e a pasta de saída).
 _ap = argparse.ArgumentParser(
     description="Evolução de |h| ao longo do treinamento da PINN de Schrödinger (depth=6, width=100, "
                 "N_f = 10000). Sem argumentos, usa a semente do artigo (1234).")
@@ -63,13 +33,10 @@ os.makedirs(FIG_DIR, exist_ok=True)
 print(f"Dispositivo: {device} | semente: {SEED} | saída: {OUT_DIR}", flush=True)
 
 
-# =========================
-# 1) Treinamento com checkpoints
-# =========================
 torch.manual_seed(SEED)
 np.random.seed(SEED)
 model = PINN_Schrodinger(width=BEST_WIDTH, depth=BEST_DEPTH).to(device)
-checkpoints = []  # (fase, iteração acumulada, caminho)
+checkpoints = []
 
 def salva_checkpoint(fase, iteracao):
     path = os.path.join(CKPT_DIR, f"{fase.lower()}_it{iteracao}.pt")
@@ -111,15 +78,12 @@ def closure():
 
 opt_lb.step(closure)
 if checkpoints[-1][1] != N_ADABELIEF + it:
-    salva_checkpoint("LBFGS", N_ADABELIEF + it)  # estado final
+    salva_checkpoint("LBFGS", N_ADABELIEF + it)
 
 mse, rel_l2, r2, _ = eval_errors(model)
 print(f"Final: MSE {mse:.3e} | L2 rel {rel_l2:.3e} | R2 {r2:.6f}", flush=True)
 
 
-# =========================
-# 2) Figuras: otimizador/iteração à esquerda + cortes temporais
-# =========================
 def slice_at_time(M, t_grid, t_star):
     j1 = np.searchsorted(t_grid, t_star)
     j0 = j1 - 1

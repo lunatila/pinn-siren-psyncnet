@@ -1,24 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Treina as PINNs (MLP tanh) dos quatro benchmarks para várias sementes, na configuração das rodadas
-que estão nas tabelas do artigo. Só a semente muda de uma rodada para outra.
-
-    burgers      burgers/burgers_colocacao.py               rede 5 x 30, LHS, N_f = 10 000
-    schrodinger  schrodinger/estudo_colocacao.py            rede 5 x 100, LHS, N_f = 20 000
-    kdv          kdv/korteweg_de_vries_mini_batch.py lhs    rede 6 x 128, LHS, N_f = 20 000
-    allen_cahn   allen_cahn/allen_cahn_pipeline.py          rede 6 x 128, grade + refinamento (RAD)
-
-Cada tarefa é um processo separado (uma semente por processo), e as saídas vão para:
-    burgers/resultados/colocacao/seed_<N>/
-    schrodinger/resultados_colocacao/seed_<N>/
-    kdv/resultados/sementes/seed_<N>/
-    allen_cahn/resultados/sementes/seed_<N>/
-Tarefas que já têm o arquivo de métricas são puladas. Depois, resumir_sementes_benchmarks.py monta a tabela.
-
-Uso (as cinco sementes do artigo nos quatro benchmarks):
-    python rodar_sementes_benchmarks.py
-Só algumas tarefas, no formato benchmark:semente, na ordem de execução:
-    python rodar_sementes_benchmarks.py --tarefas burgers:42 kdv:0 allen_cahn:3 --workers 2
-"""
 import argparse
 import os
 import subprocess
@@ -32,7 +11,6 @@ SEMENTES = [42, 0, 1, 2, 3]
 
 
 def pasta_saida(bench, seed):
-    """Pasta em que a rodada (bench, seed) grava os seus arquivos."""
     return {
         "burgers":     os.path.join(AQUI, "burgers", "resultados", "colocacao", f"seed_{seed}"),
         "schrodinger": os.path.join(AQUI, "schrodinger", "resultados_colocacao", f"seed_{seed}"),
@@ -42,7 +20,6 @@ def pasta_saida(bench, seed):
 
 
 def arquivo_metricas(bench, seed):
-    """Arquivo que a rodada grava ao terminar (é ele que resumir_sementes_benchmarks.py lê)."""
     d = pasta_saida(bench, seed)
     return {
         "burgers":     os.path.join(d, "resultados_colocacao.csv"),

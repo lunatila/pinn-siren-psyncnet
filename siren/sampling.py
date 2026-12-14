@@ -2,7 +2,6 @@ import torch
 
 
 def lhs(n, lows, highs):
-    """Latin hypercube sample of n points in the box [lows, highs], drawn with the torch generator."""
     d = len(lows)
     lows = torch.tensor(lows, dtype=torch.float32)
     highs = torch.tensor(highs, dtype=torch.float32)

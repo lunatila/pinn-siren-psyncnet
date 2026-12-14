@@ -1,17 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Comparação, no caso não convexo, entre a solução analítica, a PINN Variante A (com difusão,
-ε = 2.5e-3) e a PINN Variante B (sem difusão, fluxo de Oleinik).
-
-Não treina nada. Lê os modelos finais de
-    resultados/non_convex/seed_<N>/modelos/modelo_adabelief_lbfgs.pt
-    resultados/variante_B/seed_<N>/checkpoints_lbfgs/lbfgs_BEST.pt
-e grava resultados/figuras/comparacao_nonconvex_oleinik.{png,pdf,svg}: uma linha com quatro painéis
-(t_D = 0.12, 0.23, 0.35, 0.47), analítica em preto, Variante A em azul tracejado e Variante B em
-vermelho pontilhado. As duas variantes resolvem a mesma física e têm a mesma solução analítica.
-
-Uso:
-    python figura_variantes_a_b.py --seed 42
-"""
 import argparse
 import os
 

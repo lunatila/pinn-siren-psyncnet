@@ -1,4 +1,3 @@
-"""Reference solutions of Raissi et al. (2019), downloaded on first use."""
 import os
 import urllib.request
 
@@ -15,7 +14,6 @@ FILES = {
 
 
 def load(problem, data_dir="data/raissi"):
-    """Return x, t and the solution on the (x, t) grid, shape (x.size, t.size)."""
     name, url, tkey, ukey = FILES[problem]
     path = os.path.join(data_dir, name)
     if not os.path.exists(path):

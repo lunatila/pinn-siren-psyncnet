@@ -1,4 +1,3 @@
-"""Korteweg-de Vries equation u_t + u u_x + alpha u_xxx = 0, x in [-1, 1], t in [0, 1], periodic in x."""
 import numpy as np
 import torch
 

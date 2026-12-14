@@ -1,19 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Perfis Sw(x) da PINN Variante A (vermelho tracejado) e da solução analítica (azul contínuo).
-
-Não treina nada. Para cada rodada pedida, lê os modelos gravados em resultados/<rodada>/seed_<N>/modelos/
-e grava em resultados/<rodada>/seed_<N>/imagens/ uma figura por modelo salvo (.pdf e .png): uma linha com
-quatro painéis (t_D = 0.12, 0.23, 0.35, 0.47), com o otimizador e a iteração à esquerda.
-
-Nomes dos arquivos:
-    AdaBelief_iteration_N   época N do AdaBelief
-    LBFGS_iteration_N       N-ésima avaliação da função no L-BFGS (cada iteração do L-BFGS faz várias)
-O último LBFGS_iteration_N é o modelo final, com N = total de avaliações registrado em treino_log.txt;
-são esses os painéis da figura das soluções finais do artigo.
-
-Uso:
-    python figura_perfis.py --rodadas convex non_convex concave --seed 42
-"""
 import argparse
 import glob
 import os
@@ -30,11 +14,6 @@ X = np.linspace(0, 1, 1001)
 
 
 def modelos_salvos(pasta_modelos, n_epocas, n_aval_lbfgs):
-    """(arquivo, otimizador, iteração) dos modelos de uma rodada, em ordem de treino.
-
-    O modelo final (modelo_adabelief_lbfgs.pt) leva o total de avaliações do L-BFGS. modelo_adabelief.pt
-    fica de fora: é o mesmo estado de lbfgs_iter_00000 (o L-BFGS parte dele). Arquivos com iteração além
-    do fim desta rodada (sobras de uma execução anterior na mesma pasta) são ignorados."""
     lista = []
     for arq in glob.glob(os.path.join(pasta_modelos, "*_iter_*.pt")):
         m = re.fullmatch(r"(adabelief|lbfgs)_iter_(\d+)\.pt", os.path.basename(arq))

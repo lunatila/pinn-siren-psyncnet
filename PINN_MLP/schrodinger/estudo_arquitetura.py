@@ -1,36 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Estudo paramétrico da PINN (MLP tanh) de Schrödinger: número de camadas x número de neurônios.
-
-Equação: i h_t + 0.5 h_xx + |h|^2 h = 0, x ∈ [-5, 5], t ∈ [0, pi/2], h = u + i v,
-com h(x, 0) = 2 sech(x) e condições de contorno periódicas em h e h_x.
-
-Treina cada configuração (depth ∈ {2, ..., 6} x width ∈ {20, ..., 120}; 30 treinos) com
-AdaBelief (2000 it) + L-BFGS, sempre com os mesmos pontos de treino (LHS: 50 de IC, 50 de BC e
-10 000 de colocação) e compara |h| com a solução de referência NLS.mat (MSE, erro relativo L2 e R2).
-O parâmetro 'depth' conta as camadas lineares: depth=6 são 5 camadas ocultas (a rede "5x100" do
-artigo é depth=6, width=100).
-
-O que reproduz
---------------
-A escolha da arquitetura usada no artigo (depth=6, width=100: maior R2 do estudo, MSE 3.03e-06 com
-N_f = 10 000). A rodada depth=6, width=100 deste estudo é a mesma de comparacao_checkpoints_melhor.py.
-A rodada da tabela do artigo (N_f = 20 000) sai de estudo_colocacao.py.
-
-Como rodar
-----------
-    python estudo_arquitetura.py                 # semente 1234 (a do artigo)
-    python estudo_arquitetura.py --seed 0 --saida resultados_arquitetura/seed_0
-
-Saída (pasta --saida; padrão: resultados_arquitetura/seed_<semente>/ ao lado deste arquivo):
-resultados_arquitetura.csv (uma linha por configuração; colunas depth, width, n_params, mse, rel_l2,
-r2, max_abs_err, ...), modelo_d<depth>_w<width>.pt, historico_d<depth>_w<width>.csv e os mapas de calor.
-Uma configuração que já está no CSV da pasta de saída é pulada; por isso cada semente deve ter a sua pasta.
-
-Os pontos de treino são sorteados no dispositivo (GPU, se houver): a mesma semente dá pontos diferentes
-em CPU e em GPU. O script não fixa aritmética determinística na GPU: o resultado final varia um pouco
-de uma execução para outra.
-"""
-
 import os
 import csv
 import argparse
@@ -46,19 +13,17 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from adabelief_pytorch import AdaBelief
 
-# ----- config -----
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 torch.set_default_dtype(torch.float32)
 
 X_MIN, X_MAX = -5.0, 5.0
 T_MIN, T_MAX = 0.0, math.pi/2
 
-DEPTHS = [2, 3, 4, 5, 6]                  # parâmetro 'depth' da PINN_Schrodinger (camadas lineares = ocultas + 1)
-WIDTHS = [20, 40, 60, 80, 100, 120]       # neurônios por camada
+DEPTHS = [2, 3, 4, 5, 6]
+WIDTHS = [20, 40, 60, 80, 100, 120]
 N_ADABELIEF = 2000
 MAX_ITER_LBFGS = 50000
 
-# ----- linha de comando (os valores padrão são os da rodada do artigo) -----
 _ap = argparse.ArgumentParser(
     add_help=(__name__ == "__main__"),
     description="Estudo de arquitetura (camadas x neurônios) da PINN de Schrödinger. "
@@ -67,8 +32,6 @@ _ap.add_argument("--seed", type=int, default=1234,
                  help="semente (pontos de treino e inicialização da rede); padrão: 1234")
 _ap.add_argument("--saida", default=None,
                  help="pasta de saída; padrão: resultados_arquitetura/seed_<semente>/ ao lado deste arquivo")
-# Quando este módulo é importado por comparacao_checkpoints_melhor.py, --seed e --saida são lidos da
-# linha de comando daquele script (que tem as mesmas opções e já validou os argumentos).
 ARGS = _ap.parse_args() if __name__ == "__main__" else _ap.parse_known_args()[0]
 SEED = ARGS.seed
 
@@ -80,9 +43,6 @@ FIELDS = ["depth", "width", "n_params", "loss_final", "loss_ic", "loss_bc", "los
           "iters_total", "mse", "rel_l2", "r2", "max_abs_err", "tempo_s"]
 
 
-# =========================
-# 1) Rede: entrada (t,x) → saída (u,v)
-# =========================
 class PINN_Schrodinger(nn.Module):
     def __init__(self, width=100, depth=5):
         super().__init__()
@@ -104,9 +64,6 @@ class PINN_Schrodinger(nn.Module):
         return uv[:, [0]], uv[:, [1]]
 
 
-# =========================
-# 2) Amostragem LHS (IC/BC/F)
-# =========================
 def lhs(n, d):
     seg = torch.linspace(0., 1., n+1, device=device)
     u = torch.rand(n, d, device=device)
@@ -143,7 +100,6 @@ def sample_f_lhs(Nf=10000):
     return lhs_2d(Nf, lows=(X_MIN + eps, T_MIN + eps), highs=(X_MAX - eps, T_MAX))
 
 
-# Mesmos pontos de treino para todas as configurações
 torch.manual_seed(SEED)
 np.random.seed(SEED)
 x_ic, t_ic, u_ic, v_ic = sample_ic_lhs(N0=50)
@@ -151,9 +107,6 @@ xL_bc, xR_bc, t_bc     = sample_bc_lhs(Nb=50)
 x_f,  t_f              = sample_f_lhs(Nf=10000)
 
 
-# =========================
-# 3) Resíduo da PDE e loss
-# =========================
 def pde_residual_schrodinger(x, t, model):
     x = x.clone().detach().requires_grad_(True)
     t = t.clone().detach().requires_grad_(True)
@@ -202,16 +155,11 @@ def compute_loss(model):
     return {"TOTAL": L_ic + L_bc + L_f, "IC": L_ic, "BC": L_bc, "F": L_f}
 
 
-# =========================
-# 4) Solução de referência (NLS.mat)
-# =========================
-# NLS.mat: solução numérica de referência do repositório de Raissi et al.
-# (https://github.com/maziarraissi/PINNs, main/Data/NLS.mat); variáveis x (256), tt (201) e uu (256x201, complexa).
 mat = scipy.io.loadmat(os.path.join(BASE_DIR, 'NLS.mat'))
 x_ref = np.asarray(mat['x']).squeeze()
 t_ref = np.asarray(mat['tt']).squeeze()
 U_ref = np.asarray(mat['uu'])
-Axt = np.abs(U_ref)                                            # |h|, shape (Nx, Nt)
+Axt = np.abs(U_ref)
 
 X_ref, T_ref = np.meshgrid(x_ref, t_ref, indexing='ij')
 x_ref_t = torch.tensor(X_ref.reshape(-1, 1), dtype=torch.float32, device=device)
@@ -231,9 +179,6 @@ def eval_errors(model):
     return mse, rel_l2, r2, max_abs
 
 
-# =========================
-# 5) Treinamento (AdaBelief + L-BFGS)
-# =========================
 def train_pinn(width, depth):
     torch.manual_seed(SEED)
     np.random.seed(SEED)
@@ -282,9 +227,6 @@ def train_pinn(width, depth):
     return model, hist
 
 
-# =========================
-# 6) Loop sobre as configurações
-# =========================
 def load_results():
     if not os.path.exists(CSV_PATH):
         return []
@@ -340,14 +282,12 @@ if __name__ == "__main__":
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-    # --- Tabela final ---
     results = sorted(load_results(), key=lambda r: (int(r["depth"]), int(r["width"])))
     print("\n depth | width |     MSE     |   L2 rel    |    R2")
     for r in results:
         print(f" {int(r['depth']):5d} | {int(r['width']):5d} | {float(r['mse']):.4e} | "
               f"{float(r['rel_l2']):.4e} | {float(r['r2']):.6f}")
 
-    # --- Mapas de calor ---
     for col, label, fname, use_log in [("mse", "MSE", "heatmap_mse", True),
                                        ("rel_l2", "Erro relativo $L_2$", "heatmap_rel_l2", True),
                                        ("r2", "$R^2$", "heatmap_r2", False)]:

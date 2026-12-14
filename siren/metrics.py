@@ -6,7 +6,6 @@ def trapz(y, x, axis=0):
 
 
 def r2_metrics(u_pred, u_ref, tol=1e-12):
-    """Global R^2 and the smallest R^2 over time; t = 0 and times where the reference is constant are skipped."""
     e2 = (u_pred - u_ref) ** 2
     ss_tot = np.sum((u_ref - u_ref.mean()) ** 2)
     ss_tot_t = np.sum((u_ref - u_ref.mean(axis=0, keepdims=True)) ** 2, axis=0)

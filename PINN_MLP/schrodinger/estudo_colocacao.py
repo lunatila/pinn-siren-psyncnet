@@ -1,45 +1,3 @@
-# -*- coding: utf-8 -*-
-"""PINN (MLP tanh) da equação de Schrödinger não linear: rodada do artigo e estudo dos pontos de colocação.
-
-Equação: i h_t + 0.5 h_xx + |h|^2 h = 0, x ∈ [-5, 5], t ∈ [0, pi/2], h = u + i v,
-com h(x, 0) = 2 sech(x) e condições de contorno periódicas em h e h_x.
-
-Estratégias de amostragem dos pontos de colocação: grid uniforme, LHS, amostragem aleatória
-uniforme e Sobol (scrambled). No estudo, Nf ∈ {10000, 20000, 30000, 40000, 50000}.
-
-Arquitetura fixa (melhor do estudo_arquitetura.py): depth=6, width=100, isto é, 6 camadas lineares =
-5 camadas ocultas de 100 neurônios (a rede "5x100" do artigo, 40 902 parâmetros).
-Mesmo treino (AdaBelief 2000 it + L-BFGS), mesma inicialização da rede e mesmos pontos
-de IC/BC em todas as rodadas — só os pontos de colocação mudam.
-Métricas sobre |h| na grade completa do NLS.mat (256×201).
-
-O que reproduz
---------------
-* Sem argumentos: a rodada do MLP da tabela de erros dos benchmarks do artigo (Material Suplementar):
-  LHS, N_f = 20 000, semente 1234 (MSE 2.9094e-06, L2 rel 1.907e-03, R2 0.999994).
-* Com --estrategias grid lhs random sobol --nf 20000: a tabela das estratégias de amostragem.
-* Com outra --seed: as rodadas das cinco sementes (42, 0, 1, 2, 3). A semente muda os pontos de
-  IC/BC, os pontos de colocação e a inicialização da rede.
-
-Como rodar
-----------
-    python estudo_colocacao.py                       # rodada do artigo (lhs, N_f = 20000, semente 1234)
-    python estudo_colocacao.py --seed 0              # outra semente
-    python estudo_colocacao.py --estrategias grid lhs random sobol --nf 10000 20000 30000 40000 50000
-                                                     # estudo completo (20 treinos)
-
-Saída (pasta --saida; padrão: resultados_colocacao/seed_<semente>/ ao lado deste arquivo):
-resultados_colocacao.csv (uma linha por treino; colunas method, n_f, mse, rel_l2, r2, max_abs_err, ...),
-modelo_<estratégia>_n<Nf>.pt, historico_<estratégia>_n<Nf>.csv e as figuras. Um treino que já está no
-CSV da pasta de saída é pulado; por isso cada semente deve ter a sua pasta.
-
-Reprodutibilidade: o script não fixa aritmética determinística na GPU. A rodada do artigo foi o sexto
-treino do estudo completo (no mesmo processo, depois dos quatro treinos com N_f = 10 000 e do grid com
-N_f = 20 000). Um treino isolado parte dos mesmos pontos e da mesma rede (perda inicial idêntica), mas
-os arredondamentos na GPU passam a diferir nas iterações seguintes e o MSE final muda em cerca de 3 %
-(refeita isolada, a semente 1234 deu MSE 2.82e-06).
-"""
-
 import os
 import csv
 import argparse
@@ -55,7 +13,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from adabelief_pytorch import AdaBelief
 
-# ----- config -----
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 torch.set_default_dtype(torch.float32)
 
@@ -72,7 +29,6 @@ N0, NB = 50, 50
 N_ADABELIEF = 2000
 MAX_ITER_LBFGS = 50000
 
-# ----- linha de comando (os valores padrão são os da rodada do artigo) -----
 _ap = argparse.ArgumentParser(
     description="PINN (MLP tanh) da equação de Schrödinger não linear. Sem argumentos, roda a "
                 "configuração do artigo: LHS, N_f = 20000, semente 1234.")
@@ -85,7 +41,6 @@ _ap.add_argument("--nf", nargs="+", type=int, default=[20000], metavar="NF",
                  help="números de pontos de colocação a treinar; padrão: 20000")
 _ap.add_argument("--saida", default=None,
                  help="pasta de saída; padrão: resultados_colocacao/seed_<semente>/ ao lado deste arquivo")
-# Se o módulo for importado, valem os valores padrão (a linha de comando é de quem importou).
 ARGS = _ap.parse_args() if __name__ == "__main__" else _ap.parse_args([])
 SEED = ARGS.seed
 
@@ -97,9 +52,6 @@ FIELDS = ["method", "n_f", "grid_shape", "loss_final", "loss_ic", "loss_bc", "lo
           "iters_total", "mse", "rel_l2", "r2", "max_abs_err", "tempo_s"]
 
 
-# =========================
-# 1) Rede: entrada (t,x) → saída (u,v)
-# =========================
 class PINN_Schrodinger(nn.Module):
     def __init__(self, width=100, depth=5):
         super().__init__()
@@ -121,9 +73,6 @@ class PINN_Schrodinger(nn.Module):
         return uv[:, [0]], uv[:, [1]]
 
 
-# =========================
-# 2) Amostragem
-# =========================
 def lhs(n, d, gen=None):
     seg = torch.linspace(0., 1., n+1)
     u = torch.rand(n, d, generator=gen)
@@ -134,14 +83,12 @@ def lhs(n, d, gen=None):
     return pts
 
 def grid_shape(n):
-    """Par (nx, nt) com nx*nt = n exatamente, o mais próximo possível de quadrado (nx >= nt)."""
     nt = int(math.isqrt(n))
     while n % nt:
         nt -= 1
     return n // nt, nt
 
 def sample_unit(method, n, seed):
-    """n pontos em [0,1]^2 (colunas: x, t)."""
     gen = torch.Generator().manual_seed(seed)
     if method == "grid":
         nx, nt = grid_shape(n)
@@ -152,7 +99,6 @@ def sample_unit(method, n, seed):
     if method == "random":
         return torch.rand(n, 2, generator=gen)
     if method == "sobol":
-        # n não é potência de 2 → perde-se parte do balanceamento; mantido para N iguais entre métodos
         return torch.quasirandom.SobolEngine(2, scramble=True, seed=seed).draw(n)
     raise ValueError(method)
 
@@ -164,7 +110,6 @@ def sample_f(method, n, seed=SEED):
     return x_f.to(device), t_f.to(device)
 
 
-# IC/BC fixos (LHS, mesma semente) para todas as rodadas
 _gen = torch.Generator().manual_seed(SEED)
 x_ic = (X_MIN + (X_MAX - X_MIN) * lhs(N0, 1, _gen)).to(device)
 t_ic = torch.zeros_like(x_ic)
@@ -175,9 +120,6 @@ xL_bc = torch.full((NB, 1), X_MIN, device=device)
 xR_bc = torch.full((NB, 1), X_MAX, device=device)
 
 
-# =========================
-# 3) Resíduo da PDE e loss
-# =========================
 def pde_residual_schrodinger(x, t, model):
     x = x.clone().detach().requires_grad_(True)
     t = t.clone().detach().requires_grad_(True)
@@ -226,16 +168,11 @@ def compute_loss(model, x_f, t_f):
     return {"TOTAL": L_ic + L_bc + L_f, "IC": L_ic, "BC": L_bc, "F": L_f}
 
 
-# =========================
-# 4) Solução de referência (NLS.mat)
-# =========================
-# NLS.mat: solução numérica de referência do repositório de Raissi et al.
-# (https://github.com/maziarraissi/PINNs, main/Data/NLS.mat); variáveis x (256), tt (201) e uu (256x201, complexa).
 mat = scipy.io.loadmat(os.path.join(BASE_DIR, 'NLS.mat'))
 x_ref = np.asarray(mat['x']).squeeze()
 t_ref = np.asarray(mat['tt']).squeeze()
 U_ref = np.asarray(mat['uu'])
-Axt = np.abs(U_ref)                                            # |h|, shape (Nx, Nt)
+Axt = np.abs(U_ref)
 
 X_ref, T_ref = np.meshgrid(x_ref, t_ref, indexing='ij')
 x_ref_t = torch.tensor(X_ref.reshape(-1, 1), dtype=torch.float32, device=device)
@@ -255,9 +192,6 @@ def eval_errors(model):
     return mse, rel_l2, r2, max_abs
 
 
-# =========================
-# 5) Treinamento (AdaBelief + L-BFGS)
-# =========================
 def train_pinn(x_f, t_f):
     torch.manual_seed(SEED)
     np.random.seed(SEED)
@@ -306,9 +240,6 @@ def train_pinn(x_f, t_f):
     return model, hist
 
 
-# =========================
-# 6) Loop sobre as configurações
-# =========================
 def load_results():
     if not os.path.exists(CSV_PATH):
         return []
@@ -322,13 +253,11 @@ def save_results(rows):
         w.writerows(rows)
 
 
-# Paleta categórica (4 primeiros slots da paleta validada) + marcadores distintos
 COLORS = {"grid": "#2a78d6", "lhs": "#eb6834", "random": "#1baf7a", "sobol": "#eda100"}
 MARKERS = {"grid": "s", "lhs": "o", "random": "^", "sobol": "D"}
 
 
 def plot_distribuicoes(n=2000):
-    """Visualização das 4 estratégias com poucos pontos (só ilustrativa)."""
     fig, axes = plt.subplots(1, 4, figsize=(14, 3.4), sharey=True)
     for ax, m in zip(axes, METHODS):
         x_f, t_f = sample_f(m, n)
@@ -417,7 +346,6 @@ if __name__ == "__main__":
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-    # --- Tabela final ---
     results = sorted(load_results(), key=lambda r: (METHODS.index(r["method"]), int(r["n_f"])))
     print("\n método  |   Nf   |     MSE     |   L2 rel    |    R2     | tempo (s)")
     for r in results:

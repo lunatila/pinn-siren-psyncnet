@@ -1,33 +1,10 @@
-"""PINN (MLP com tanh) para a equação de Burgers: u_t + u u_x - nu u_xx = 0, nu = 0.01/pi,
-x em [-1, 1], t em [0, 1], u(x, 0) = -sin(pi x), u(-1, t) = u(1, t) = 0.
-Treinamento em duas fases: AdaBelief (warm-up) + L-BFGS (refino).
-
-Este arquivo é o módulo-base dos outros scripts da pasta (rede, perda, treino, leitura da
-solução de referência e métricas):
-    burgers_colocacao.py     -> rodada do artigo (rede 5 x 30, LHS, N_f = 10 000) e estudo de colocação
-    burgers_figura_final.py  -> figura da solução final
-
-Rodado sozinho, treina a configuração-base (rede 5 x 20, colocação em malha 400 x 400), que NÃO é a
-rodada final do artigo.
-
-Uso:
-    python burgers.py                           # treina, avalia e compara com a referência
-    python burgers.py --seed 0                  # outra semente
-    python burgers.py --saida pasta/de/saida    # outra pasta de saída
-    python burgers.py --apenas-avaliar          # carrega o modelo salvo e só avalia
-
-Saída (padrão: resultados/rodada_base/seed_<semente>/ ao lado deste script): burgers_pinn_BEST.pt,
-checkpoints_adabelief/, checkpoints_lbfgs/ e as figuras. As métricas são impressas na tela.
-
-Referência: burgers_shock.mat (github.com/maziarraissi/PINNs), lido da pasta deste script.
-"""
 import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"  # precisa vir antes de importar torch
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 import argparse
 
 import matplotlib
-matplotlib.use("Agg")  # execução sem display interativo
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.io
@@ -38,55 +15,41 @@ from adabelief_pytorch import AdaBelief
 from scipy.interpolate import RectBivariateSpline
 
 
-# ============================================================
-# 1) CONFIGURAÇÕES
-# ============================================================
-SEED = 42                  # semente do artigo (padrão de --seed em todos os scripts)
+SEED = 42
 
-# Problema físico
-NU = 0.01 / np.pi          # viscosidade
+NU = 0.01 / np.pi
 X_MIN, X_MAX = -1.0, 1.0
 T_MIN, T_MAX = 0.0, 1.0
 
-# Malhas
-N_X, N_T = 400, 400        # treino e avaliação
+N_X, N_T = 400, 400
 
-# Arquitetura
 HIDDEN_WIDTH = 20
 N_HIDDEN_LAYERS = 5
 
-# Fase 1: AdaBelief
-EPOCHS_WARM = 5000         # ajuste livre: 3k–15k (artigo: 5000)
+EPOCHS_WARM = 5000
 LR_WARM = 1e-3
 CLIP_GRAD_MAX = 1.0
 PRINT_EVERY_ADABELIEF = 200
 SAVE_EVERY_ADABELIEF = 500
 
-# Fase 2: L-BFGS
 LBFGS_MAX_ITER = 50000
 PRINT_EVERY_LBFGS = 100
 SAVE_EVERY_LBFGS = 300
 
-# Caminhos (relativos à pasta deste script)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-REFERENCE_PATH = os.path.join(BASE_DIR, "burgers_shock.mat")  # github.com/maziarraissi/PINNs
+REFERENCE_PATH = os.path.join(BASE_DIR, "burgers_shock.mat")
 
 
 def pasta_saida_padrao(seed):
-    """Pasta de saída padrão da rodada-base: resultados/rodada_base/seed_<semente>/."""
     return os.path.join(BASE_DIR, "resultados", "rodada_base", f"seed_{seed}")
 
 
-# Saídas da rodada-base; main() redefine as quatro conforme --seed/--saida
 OUTPUT_DIR = pasta_saida_padrao(SEED)
 CKPT_DIR_ADABELIEF = os.path.join(OUTPUT_DIR, "checkpoints_adabelief")
 CKPT_DIR_LBFGS = os.path.join(OUTPUT_DIR, "checkpoints_lbfgs")
 BEST_MODEL_PATH = os.path.join(OUTPUT_DIR, "burgers_pinn_BEST.pt")
 
 
-# ============================================================
-# 2) UTILITÁRIOS
-# ============================================================
 def set_seed(seed):
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -101,26 +64,19 @@ def save_fig(name, formats=("png",), dpi=200):
     plt.close()
 
 
-# ============================================================
-# 3) REDE NEURAL
-# ============================================================
 class PINN(nn.Module):
     def __init__(self, width=HIDDEN_WIDTH, n_hidden=N_HIDDEN_LAYERS):
         super().__init__()
-        layers = [nn.Linear(2, width), nn.Tanh()]          # entrada: (x, t)
+        layers = [nn.Linear(2, width), nn.Tanh()]
         for _ in range(n_hidden - 1):
             layers += [nn.Linear(width, width), nn.Tanh()]
-        layers.append(nn.Linear(width, 1))                 # saída: u
-        # O nome "hidden" é mantido para compatibilidade com checkpoints antigos
+        layers.append(nn.Linear(width, 1))
         self.hidden = nn.Sequential(*layers)
 
     def forward(self, x, t):
         return self.hidden(torch.cat([x, t], dim=1))
 
 
-# ============================================================
-# 4) FÍSICA: condições inicial/de fronteira e resíduo da EDP
-# ============================================================
 def condicao_inicial(x):
     return -torch.sin(np.pi * x)
 
@@ -134,18 +90,14 @@ def edp_residual(x, t, model, nu=NU):
     t.requires_grad = True
 
     u = model(x, t)
-    u_t = torch.autograd.grad(u, t, torch.ones_like(u), create_graph=True)[0]       # du/dt
-    u_x = torch.autograd.grad(u, x, torch.ones_like(u), create_graph=True)[0]       # du/dx
-    u_xx = torch.autograd.grad(u_x, x, torch.ones_like(u_x), create_graph=True)[0]  # d²u/dx²
+    u_t = torch.autograd.grad(u, t, torch.ones_like(u), create_graph=True)[0]
+    u_x = torch.autograd.grad(u, x, torch.ones_like(u), create_graph=True)[0]
+    u_xx = torch.autograd.grad(u_x, x, torch.ones_like(u_x), create_graph=True)[0]
 
     return u_t + u * u_x - nu * u_xx
 
 
-# ============================================================
-# 5) PONTOS DE TREINO
-# ============================================================
 def make_grid(n_x, n_t, device):
-    """Malha (x, t) achatada com indexação 'xy' (linhas = t, colunas = x)."""
     x = torch.linspace(X_MIN, X_MAX, n_x)
     t = torch.linspace(T_MIN, T_MAX, n_t)
     X, T = torch.meshgrid(x, t, indexing="xy")
@@ -153,39 +105,29 @@ def make_grid(n_x, n_t, device):
 
 
 def make_training_points(device):
-    x = torch.linspace(X_MIN, X_MAX, N_X).view(-1, 1).to(device)  # condição inicial
-    t = torch.linspace(T_MIN, T_MAX, N_T).view(-1, 1).to(device)  # fronteiras
-    x_f, t_f = make_grid(N_X, N_T, device)                         # colocação da EDP
+    x = torch.linspace(X_MIN, X_MAX, N_X).view(-1, 1).to(device)
+    t = torch.linspace(T_MIN, T_MAX, N_T).view(-1, 1).to(device)
+    x_f, t_f = make_grid(N_X, N_T, device)
     return x, t, x_f, t_f
 
 
-# ============================================================
-# 6) FUNÇÃO DE PERDA (usada pelo AdaBelief e pelo L-BFGS)
-# ============================================================
 def compute_losses(model, pts):
     x, t, x_f, t_f = pts
 
-    # Condição inicial
     loss_ic = torch.mean((model(x, torch.zeros_like(x)) - condicao_inicial(x)) ** 2)
 
-    # Condições de fronteira
     x_left, x_right = torch.full_like(t, -1), torch.full_like(t, 1)
     loss_bc = torch.mean(
         (model(x_left, t) - condicao_fronteira(x_left, t)) ** 2 +
         (model(x_right, t) - condicao_fronteira(x_right, t)) ** 2
     )
 
-    # Resíduo da EDP
     loss_pde = torch.mean(edp_residual(x_f, t_f, model) ** 2)
 
     return loss_ic + loss_bc + loss_pde, loss_ic, loss_bc, loss_pde
 
 
-# ============================================================
-# 7) TREINAMENTO
-# ============================================================
 class TrainingTracker:
-    """Guarda o histórico das perdas e o melhor estado do modelo."""
 
     def __init__(self):
         self.history = {"total": [], "ic": [], "bc": [], "pde": []}
@@ -220,7 +162,6 @@ class TrainingTracker:
 
 
 def train_adabelief(model, pts, tracker, ckpt_dir=None):
-    """ckpt_dir=None desativa os checkpoints periódicos."""
     if ckpt_dir:
         os.makedirs(ckpt_dir, exist_ok=True)
 
@@ -247,11 +188,10 @@ def train_adabelief(model, pts, tracker, ckpt_dir=None):
                 os.path.join(ckpt_dir, f"adabelief_best_upto_ep{epoch}.pt"),
                 optimizer="AdaBelief", epoch=epoch)
 
-    tracker.restore_best(model)  # parte do melhor ponto do warm-up
+    tracker.restore_best(model)
 
 
 def train_lbfgs(model, pts, tracker, ckpt_dir=None):
-    """ckpt_dir=None desativa os checkpoints periódicos."""
     if ckpt_dir:
         os.makedirs(ckpt_dir, exist_ok=True)
 
@@ -265,7 +205,7 @@ def train_lbfgs(model, pts, tracker, ckpt_dir=None):
         losses = compute_losses(model, pts)
         losses[0].backward()
 
-        k = len(tracker)  # índice global (continua a contagem do AdaBelief)
+        k = len(tracker)
         tracker.record(model, losses, iteration=k, phase="LBFGS")
 
         if k % PRINT_EVERY_LBFGS == 0:
@@ -281,10 +221,6 @@ def train_lbfgs(model, pts, tracker, ckpt_dir=None):
 
 
 def train(model, device, model_path, save_ckpts=True, seed=SEED):
-    """Treina (AdaBelief + L-BFGS), restaura o melhor estado e salva o modelo.
-
-    `seed` só é gravada junto do modelo; a semente é aplicada por quem chama (set_seed).
-    """
     pts = make_training_points(device)
     tracker = TrainingTracker()
 
@@ -302,9 +238,6 @@ def train(model, device, model_path, save_ckpts=True, seed=SEED):
     return tracker
 
 
-# ============================================================
-# 8) GRÁFICOS
-# ============================================================
 def plot_losses(history):
     plt.figure(figsize=(4, 4), dpi=150)
     plt.plot(history["ic"], label=r"$\mathcal{L}_{IC}$")
@@ -375,11 +308,7 @@ def plot_abs_error(x_new, t_new, diff):
     save_fig("diferenca_solucoes_alta_res", formats=("png", "pdf"), dpi=300)
 
 
-# ============================================================
-# 9) AVALIAÇÃO E COMPARAÇÃO COM A REFERÊNCIA
-# ============================================================
 def predict_on_grid(model, device):
-    """Retorna (x, t, u) com shape (N_T, N_X): linhas = t, colunas = x."""
     x_test, t_test = make_grid(N_X, N_T, device)
     model.eval()
     with torch.no_grad():
@@ -391,18 +320,13 @@ def predict_on_grid(model, device):
 
 
 def load_reference():
-    """Carrega burgers_shock.mat e interpola para a malha de avaliação.
-
-    Retorna (x_ref, t_ref, usol_ref) originais, (x_new, t_new) e u_ref com
-    shape (N_T, N_X), mesmo layout de u_pred.
-    """
     data = scipy.io.loadmat(REFERENCE_PATH)
-    x_ref, t_ref, usol_ref = data["x"].flatten(), data["t"].flatten(), data["usol"]  # usol: (len(x), len(t))
+    x_ref, t_ref, usol_ref = data["x"].flatten(), data["t"].flatten(), data["usol"]
     print(f"Referência: x {x_ref.shape}, t {t_ref.shape}, usol {usol_ref.shape}")
 
     x_new = np.linspace(x_ref.min(), x_ref.max(), N_X)
     t_new = np.linspace(t_ref.min(), t_ref.max(), N_T)
-    usol = RectBivariateSpline(x_ref, t_ref, usol_ref)(x_new, t_new)  # (N_X, N_T)
+    usol = RectBivariateSpline(x_ref, t_ref, usol_ref)(x_new, t_new)
     return (x_ref, t_ref, usol_ref), (x_new, t_new), usol.T
 
 
@@ -412,8 +336,8 @@ def compute_metrics(u_ref, u_pred):
         "mse": np.mean(diff ** 2),
         "erro_abs_medio": np.mean(np.abs(diff)),
         "erro_abs_max": np.max(np.abs(diff)),
-        "l2_rel_espectral": np.linalg.norm(diff, 2) / np.linalg.norm(u_ref, 2),  # norma 2 matricial (maior valor singular)
-        "l2_rel_frobenius": np.linalg.norm(diff) / np.linalg.norm(u_ref),        # L2 relativo usual
+        "l2_rel_espectral": np.linalg.norm(diff, 2) / np.linalg.norm(u_ref, 2),
+        "l2_rel_frobenius": np.linalg.norm(diff) / np.linalg.norm(u_ref),
         "r2": 1.0 - np.sum(diff ** 2) / np.sum((u_ref - u_ref.mean()) ** 2),
     }
 
@@ -446,9 +370,6 @@ def evaluate(model, device):
     print_metrics(compute_metrics(u_ref, u_pred))
 
 
-# ============================================================
-# 10) EXECUÇÃO
-# ============================================================
 def main():
     global OUTPUT_DIR, CKPT_DIR_ADABELIEF, CKPT_DIR_LBFGS, BEST_MODEL_PATH
 

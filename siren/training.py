@@ -1,4 +1,3 @@
-"""Two-stage training shared by all problems: AdaBelief, then L-BFGS from the best AdaBelief state."""
 import copy
 import random
 import time
@@ -31,14 +30,6 @@ def make_adabelief(model, cfg):
 
 
 def fit(model, loss_fn, cfg, snapshot=None, log_every=500):
-    """Train `model` on `loss_fn(model) -> (loss, parts)`.
-
-    cfg keys: epochs, lr, weight_decay, grad_clip, plateau (bool), lbfgs_max_iter, lbfgs_max_eval,
-    lbfgs_history, lbfgs_tol_grad, lbfgs_tol_change, snapshots_adabelief, snapshots_lbfgs.
-    `snapshot(name, phase, iteration, loss)` is called at the listed iterations, for the best
-    AdaBelief state ("adabelief_best") and for the final state ("lbfgs_final").
-    The model ends in the state with the lowest loss seen during L-BFGS.
-    """
     snapshot = snapshot or (lambda *a: None)
     history = []
 
@@ -55,7 +46,6 @@ def fit(model, loss_fn, cfg, snapshot=None, log_every=500):
         loss.backward()
         if cfg.get("grad_clip"):
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=cfg["grad_clip"])
-        # parts["L"] is the loss of the state before this step
         if parts["L"] < best["loss"]:
             best = {"loss": parts["L"], "state": copy.deepcopy(model.state_dict()), "iter": it}
         opt.step()

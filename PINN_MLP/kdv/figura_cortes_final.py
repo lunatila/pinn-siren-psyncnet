@@ -1,21 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Figuras de cortes do KdV (rodada do artigo: amostragem LHS, N_f = 20.000, semente 42; MSE 1.76e-4 da tabela do artigo).
-
-NÃO treina nada: carrega os checkpoints de "modelos salvos/lhs/" (gravados por korteweg_de_vries_mini_batch.py)
-e a solução de referência KdV.mat (na pasta deste script).
-Mesmo estilo das figuras de cortes do Allen-Cahn: t = 0.50, 0.75 e 1.00, referência em azul contínuo,
-PINN em vermelho tracejado, sem grade, otimizador e passo à esquerda.
-
-  - solucao_cortes_final.{png,pdf}: modelo final (best_model_lbfgs.pth; passo de resultados/metricas_lhs.json),
-    com legenda "Analytical / PINN".
-  - AdaBelief_iteration_1000 e AdaBelief_iteration_2000.{png,pdf}: AdaBelief nas épocas 1000 e 2000
-    (a fase do AdaBelief vai até a época 2000), sem legenda.
-Saída: plotagens/lhs/
-
-Uso (depois de rodar korteweg_de_vries_mini_batch.py com a amostragem lhs):
-    python figura_cortes_final.py                          # rodada na pasta deste script
-    python figura_cortes_final.py --saida sementes/seed_0  # rodada gravada em outra pasta (--saida do treino)
-"""
 import argparse
 import json
 import os
@@ -43,7 +25,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 TEMPOS = [0.50, 0.75, 1.00]
 
 
-class MLP(nn.Module):   # igual a korteweg_de_vries_mini_batch.py (width = 128, depth = 6)
+class MLP(nn.Module):
     def __init__(self, in_dim=2, out_dim=1, width=128, depth=6, act=nn.Tanh):
         super().__init__()
         layers = [nn.Linear(in_dim, width), act()]
@@ -67,7 +49,7 @@ plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "
 def prever(arquivo):
     estado = torch.load(os.path.join(PASTA_MODELOS, arquivo), map_location=device, weights_only=False)
     model = MLP().to(device)
-    model.load_state_dict(estado["model"] if "model" in estado else estado)   # checkpoints do AdaBelief: {'model', ...}
+    model.load_state_dict(estado["model"] if "model" in estado else estado)
     model.eval()
     with torch.no_grad():
         return model(torch.from_numpy(X_ref).float().reshape(-1, 1).to(device),
@@ -80,8 +62,8 @@ def figura(arquivo, otimizador, passo, nome, legenda):
     fig, axes = plt.subplots(1, len(TEMPOS), figsize=(10.2, 2.7), sharey=True)
     for ax, tv in zip(axes, TEMPOS):
         j = np.argmin(np.abs(t_ref - tv))
-        ax.plot(x_ref, U_ref[:, j], "b-", lw=2, label="Analytical")    # referência: azul contínuo
-        ax.plot(x_ref, u_pred[:, j], "r--", lw=2, label="PINN")        # PINN: vermelho tracejado
+        ax.plot(x_ref, U_ref[:, j], "b-", lw=2, label="Analytical")
+        ax.plot(x_ref, u_pred[:, j], "r--", lw=2, label="PINN")
         ax.set_title(f"$t = {t_ref[j]:.2f}$"); ax.set_xlabel(r"$x$")
     axes[0].set_ylabel(r"$u(x,t)$")
     if legenda:

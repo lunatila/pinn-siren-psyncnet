@@ -7,8 +7,8 @@ Code for the parameter-aware surrogates of the paper
 The repository reproduces the surrogate results of the paper: PSyncNet v2 (three FNO experts, one per physical
 parameter, combined by an attention fusion) and a single parameter-conditioned FNO of the same size, each trained
 with the data loss only and fine-tuned with the discrete Godunov residual, evaluated by free autoregressive rollout
-on 200 jointly sampled test cases (Table 5 of the paper). It also contains the SIREN PINNs of the paper (section 4
-below).
+on 200 jointly sampled test cases (Table 5 of the paper). It also contains the PINNs of the paper: the SIREN
+(section 4) and the tanh MLP (section 5).
 
 ## Installation
 
@@ -103,6 +103,12 @@ paper. In the convex case the run with weight 10 on the initial condition is rep
 the boundary condition when the inlet saturation error exceeds 0.1. As for the surrogates, training is not
 bit-for-bit reproducible across GPUs; the spread between seeds reported in the paper is the reference.
 
+## 5. tanh-MLP PINNs
+
+`PINN_MLP/` has the tanh-MLP PINNs of the paper: Variants A and B for Buckley–Leverett and the four benchmark PDEs.
+Its own README, [`PINN_MLP/README.md`](PINN_MLP/README.md), lists the command, output, and expected values for each
+table and figure.
+
 ## Layout
 
 | Path | Content |
@@ -118,6 +124,7 @@ bit-for-bit reproducible across GPUs; the spread between seeds reported in the p
 | `siren/model.py`, `siren/training.py` | SIREN network and the AdaBelief + L-BFGS training |
 | `siren/problems/` | configuration, training points, residual, and metrics of each problem |
 | `siren/train.py`, `summarize.py`, `evaluate_bl.py`, `plot.py` | the SIREN entry points above |
+| `PINN_MLP/` | tanh-MLP PINNs (Buckley–Leverett Variants A and B, benchmarks); see its README |
 | `checkpoints/bl/` | trained models of seed 0 |
 
 ## Citation

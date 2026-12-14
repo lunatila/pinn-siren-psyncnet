@@ -1,4 +1,3 @@
-"""Allen-Cahn equation u_t - g1 u_xx + g2 (u^3 - u) = 0, x in [-1, 1], t in [0, 1], periodic in x."""
 import numpy as np
 import torch
 
@@ -63,7 +62,6 @@ def loss(model, d, cfg):
 
 
 def _zero_crossings(u, x):
-    """Sign changes of u(x), located by linear interpolation; exact zeros on grid nodes are skipped."""
     nz = np.where(u != 0)[0]
     a, b = nz[:-1], nz[1:]
     k = np.where(np.sign(u[a]) != np.sign(u[b]))[0]

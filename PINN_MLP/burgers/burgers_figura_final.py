@@ -1,20 +1,5 @@
-"""Figura da solução final da PINN de Burgers (rodada do artigo: LHS, Nf = 10000, 5 x 30) x referência.
-
-NÃO treina nada: carrega <saida>/lhs_n10000/modelo.pt, gravado por burgers_colocacao.py (rode-o antes
-com a mesma --seed/--saida), e burgers_shock.mat.
-Grava <saida>/lhs_n10000/imagens/LBFGS_iteration_<N>.pdf e .png: uma linha com 4 painéis
-(t = 0.25, 0.5, 0.75, 0.99), referência em azul contínuo e PINN em vermelho tracejado. N = avaliações do
-L-BFGS (total do histórico menos as épocas do AdaBelief); o modelo salvo é o de menor perda.
-Antes, confere o MSE na malha 400 x 400 com o valor de resultados_colocacao.csv (no artigo, semente 42:
-1.035097e-05).
-
-Uso:
-    python burgers_figura_final.py                        # rodada do artigo (semente 42)
-    python burgers_figura_final.py --seed 0               # rodada de outra semente
-    python burgers_figura_final.py --saida pasta/de/saida # mesma pasta dada a burgers_colocacao.py
-"""
 import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"  # precisa vir antes de importar torch
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 import argparse
 import csv
@@ -49,7 +34,6 @@ model = B.PINN(width=N_NEURONIOS, n_hidden=N_CAMADAS).to(device)
 model.load_state_dict(ckpt["model_state_dict"])
 model.eval()
 
-# Conferência com o estudo de colocação
 _, _, u_ref = B.load_reference()
 _, _, u_pred = B.predict_on_grid(model, device)
 mse_csv = "linha não encontrada"
@@ -64,13 +48,13 @@ print(f"MSE 400x400: {B.compute_metrics(u_ref, u_pred)['mse']:.6e} (CSV: {mse_cs
 n_aval_lbfgs = len(np.load(os.path.join(RODADA, "historico.npz"))["total"]) - B.EPOCHS_WARM
 
 data = scipy.io.loadmat(B.REFERENCE_PATH)
-x_ref, t_ref, usol = data["x"].flatten(), data["t"].flatten(), data["usol"]   # usol: (len(x), len(t))
+x_ref, t_ref, usol = data["x"].flatten(), data["t"].flatten(), data["usol"]
 x = np.linspace(B.X_MIN, B.X_MAX, 1001)
 
 fig, axs = plt.subplots(1, 4, figsize=(20, 3.85), sharey=True)
 fig.subplots_adjust(left=0.115, right=0.99, bottom=0.17, top=0.9, wspace=0.12)
 for ax, t in zip(axs, TEMPOS):
-    j = int(np.argmin(np.abs(t_ref - t)))           # coluna da referência no tempo pedido
+    j = int(np.argmin(np.abs(t_ref - t)))
     xt = torch.tensor(x, dtype=torch.float32, device=device).reshape(-1, 1)
     with torch.no_grad():
         u = model(xt, torch.full_like(xt, float(t_ref[j]))).cpu().numpy().ravel()

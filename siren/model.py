@@ -1,4 +1,3 @@
-"""SIREN (Sitzmann et al., 2020) used as the PINN representation."""
 import math
 
 import torch
@@ -22,7 +21,6 @@ class SineLayer(nn.Module):
 
 
 class Siren(nn.Module):
-    """`hidden_layers` sine layers after the first one, then a linear output layer."""
 
     def __init__(self, in_f, width, hidden_layers, out_f, omega_first, omega_hidden=None):
         super().__init__()

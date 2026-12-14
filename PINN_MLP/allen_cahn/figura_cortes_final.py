@@ -1,32 +1,7 @@
-"""Figuras de cortes da rodada final do Allen-Cahn (grade + RAD, semente 44), no estilo das figuras do artigo.
-
-NÃO treina nada: carrega os checkpoints de uma rodada de allen_cahn_pipeline.py (por padrão
-resultados/grid/semente_44/ na pasta do script, que é a rodada do artigo) e ac.mat (pasta do script).
-O desenho segue figuras_solucao() de allen_cahn_pipeline.py (fonte, tempos), com as cores das outras figuras
-do artigo (referência em azul contínuo, PINN em vermelho tracejado), sem grade e com o otimizador e o passo
-à esquerda. Para cada figura, imprime o MSE do checkpoint contra a referência.
-
-  - solucao_cortes_rad.{png,pdf}: modelo final (fase4_final.pth = L-BFGS da fase 4, N = avaliações lidas de
-    historico_fase4.npz), com legenda "Analytical / PINN", 3 tempos. Com a pasta de saída padrão, substitui a
-    figura de mesmo nome gravada pelo pipeline (a do pipeline tem grade e 4 tempos).
-  - AdaBelief_iteration_4000 e AdaBelief_iteration_6000.{png,pdf}: fase 1 (AdaBelief), épocas 4000 e 6000,
-    3 tempos, sem legenda.
-  - LBFGS_iteration_<N>.{png,pdf}: linha de baixo da Fig. S11 do material suplementar: o mesmo modelo final,
-    com 4 tempos e com legenda.
-  - AdaBelief_iteration_2000 e AdaBelief_iteration_5000.{png,pdf}: linhas de cima da Fig. S11, com 4 tempos,
-    sem grade e sem legenda. Esses dois estados NÃO vêm de allen_cahn_pipeline.py: são checkpoints
-    (adabelief_model_epoch_2000.pth e adabelief_model_epoch_5000.pth) de uma versão anterior do pipeline, sem
-    RAD, como diz a legenda da figura. Só são desenhados se a pasta desses checkpoints for dada em
-    --checkpoints-antigos.
-
-Uso (depois de rodar allen_cahn_pipeline.py):
-  python figura_cortes_final.py
-  python figura_cortes_final.py --pasta PASTA_DA_RODADA --saida PASTA_DAS_FIGURAS
-"""
 import argparse
 import os
 
-AC_DIR = os.path.dirname(os.path.abspath(__file__))   # pasta do script, onde está ac.mat
+AC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 ap = argparse.ArgumentParser(
     description="Figuras de cortes (referência x PINN) do Allen-Cahn a partir dos checkpoints de uma rodada "
@@ -57,7 +32,7 @@ os.makedirs(SAIDA, exist_ok=True)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-class MLP(nn.Module):   # igual a allen_cahn_pipeline.py (LARGURA = 128, PROFUNDIDADE = 6)
+class MLP(nn.Module):
     def __init__(self, in_dim=2, out_dim=1, width=128, depth=6, act=nn.Tanh):
         super().__init__()
         layers = [nn.Linear(in_dim, width), act()]
@@ -76,11 +51,10 @@ X_ref, T_ref = np.meshgrid(x_ref, t_ref, indexing="ij")
 
 plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 11,
                      "pdf.fonttype": 42, "ps.fonttype": 42})
-TEMPOS = [0.50, 0.75, 1.00]   # as figuras de três tempos não mostram t = 0.25
+TEMPOS = [0.50, 0.75, 1.00]
 
 
 def prever(ckpt):
-    """ckpt: nome em PASTA/checkpoints ou caminho completo; aceita state_dict puro ou {'model': ...}."""
     caminho = ckpt if os.path.isabs(ckpt) else os.path.join(PASTA, "checkpoints", ckpt)
     estado = torch.load(caminho, map_location=device, weights_only=False)
     model = MLP().to(device)
@@ -97,8 +71,8 @@ def figura(ckpt, otimizador, passo, nome, legenda, tempos=TEMPOS):
     fig, axes = plt.subplots(1, len(tempos), figsize=(3.4 * len(tempos), 2.7), sharey=True)
     for ax, tv in zip(axes, tempos):
         j = np.argmin(np.abs(t_ref - tv))
-        ax.plot(x_ref, U_ref[:, j], "b-", lw=2, label="Analytical")     # referência: azul contínuo
-        ax.plot(x_ref, u_pred[:, j], "r--", lw=2, label="PINN")         # PINN: vermelho tracejado
+        ax.plot(x_ref, U_ref[:, j], "b-", lw=2, label="Analytical")
+        ax.plot(x_ref, u_pred[:, j], "r--", lw=2, label="PINN")
         ax.set_title(f"$t = {t_ref[j]:.2f}$"); ax.set_xlabel(r"$x$")
     axes[0].set_ylabel(r"$u(x,t)$")
     if legenda:
@@ -114,20 +88,15 @@ def figura(ckpt, otimizador, passo, nome, legenda, tempos=TEMPOS):
     print("  gravado:", caminho + ".{png,pdf}")
 
 
-# modelo final: L-BFGS da fase 4 (aceito); o passo é o nº de avaliações registradas
 n_aval_lbfgs = len(np.load(os.path.join(PASTA, "historico_fase4.npz"))["lbfgs_t"])
 figura("fase4_final.pth", "L-BFGS", n_aval_lbfgs, "solucao_cortes_rad", legenda=True)
 for ep in (4000, 6000):
     figura(f"fase1_epoca_{ep}.pth", "AdaBelief", ep, f"AdaBelief_iteration_{ep}", legenda=False)
 
-# Fig. S11 do suplementar, linhas de cima: AdaBelief nas épocas 2000 e 5000 da versão anterior do pipeline
-# (sem RAD). Esses checkpoints não são gerados por allen_cahn_pipeline.py; só entram com --checkpoints-antigos.
-# Quatro tempos, como a linha do L-BFGS da figura do artigo; sem grade e sem legenda.
 if args.checkpoints_antigos:
     ANTIGO = os.path.abspath(args.checkpoints_antigos)
     for ep in (2000, 5000):
         figura(os.path.join(ANTIGO, f"adabelief_model_epoch_{ep}.pth"), "AdaBelief", ep,
                f"AdaBelief_iteration_{ep}", legenda=False, tempos=[0.25, 0.50, 0.75, 1.00])
-# linha de baixo da Fig. S11: modelo final (L-BFGS da fase 4), também com 4 tempos e com legenda
 figura("fase4_final.pth", "L-BFGS", n_aval_lbfgs, f"LBFGS_iteration_{n_aval_lbfgs}", legenda=True,
        tempos=[0.25, 0.50, 0.75, 1.00])

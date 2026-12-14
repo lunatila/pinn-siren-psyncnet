@@ -1,38 +1,5 @@
-"""PINN de Burgers: rodada do artigo e estudo dos pontos de colocação (estratégia x quantidade).
-
-Sem argumentos, roda a configuração do artigo: rede de 5 camadas ocultas x 30 neurônios, pontos
-de colocação por LHS com N_f = 10 000, semente 42 (no artigo: MSE = 1.035097e-05 contra a
-referência). Com --estudo, roda o estudo completo de colocação:
-    estratégias: grid uniforme, LHS, amostragem aleatória uniforme e Sobol (scrambled);
-    N_f ∈ {10000, 20000, 30000, 40000, 50000}.
-
-Arquitetura fixa: 5 camadas ocultas x 30 neurônios.
-Mesmo treino de burgers.py (AdaBelief + L-BFGS), mesma inicialização e mesmos pontos de
-IC/BC (400 pontos) em todas as rodadas — só os pontos de colocação mudam.
-Métricas contra burgers_shock.mat interpolado na malha 400x400.
-Rodadas já presentes no CSV são puladas, então dá para interromper e retomar (para refazer uma
-rodada, apague a pasta de saída ou use outra em --saida).
-
-A semente entra em dois lugares: no gerador dos pontos de colocação (sample_unit) e na
-inicialização da rede (B.set_seed, logo antes de criar o modelo).
-Na GPU, a rodada completa não se repete bit a bit: refeita com a mesma semente 42, a rodada do
-artigo teve a primeira época idêntica e MSE final de 9.28e-06 em vez de 1.035e-05.
-
-Uso:
-    python burgers_colocacao.py                      # rodada do artigo (LHS, N_f = 10 000, semente 42)
-    python burgers_colocacao.py --seed 0             # mesma rodada com outra semente
-    python burgers_colocacao.py --estudo             # estudo completo (4 estratégias x 5 valores de N_f)
-    python burgers_colocacao.py --metodo sobol --nf 20000 --saida pasta/de/saida
-
-Saída (padrão: resultados/colocacao/seed_<semente>/ ao lado deste script):
-    resultados_colocacao.csv            -> uma linha por rodada (métricas)
-    <metodo>_n<N_f>/modelo.pt           -> melhor modelo
-    <metodo>_n<N_f>/campos.npz          -> u_pred e |u_ref - u_pred| na malha de avaliação
-    <metodo>_n<N_f>/historico.npz       -> perdas por iteração
-    distribuicao_pontos.*, *_vs_n.*     -> figuras do estudo
-"""
 import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"  # precisa vir antes de importar torch
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 import argparse
 import csv
@@ -47,25 +14,19 @@ import torch
 
 import burgers as B
 
-# ============================================================
-# CONFIGURAÇÃO
-# ============================================================
 N_CAMADAS, N_NEURONIOS = 5, 30
 METHODS = ["grid", "lhs", "random", "sobol"]
 METHOD_LABELS = {"grid": "Grid uniforme", "lhs": "LHS",
                  "random": "Aleatória uniforme", "sobol": "Sobol"}
 N_LIST = [10000, 20000, 30000, 40000, 50000]
 
-# Rodada do artigo (padrão da linha de comando)
 METODO_ARTIGO, NF_ARTIGO = "lhs", 10000
 
 
 def pasta_saida_padrao(seed):
-    """Pasta de saída padrão: resultados/colocacao/seed_<semente>/ ao lado dos scripts."""
     return os.path.join(B.BASE_DIR, "resultados", "colocacao", f"seed_{seed}")
 
 
-# main() redefine as duas conforme --seed/--saida
 OUT_DIR = pasta_saida_padrao(B.SEED)
 CSV_PATH = os.path.join(OUT_DIR, "resultados_colocacao.csv")
 CSV_FIELDS = ["metodo", "n_f", "grid_shape", "melhor_perda", "fase_melhor", "n_iteracoes",
@@ -76,9 +37,6 @@ COLORS = {"grid": "#2a78d6", "lhs": "#eb6834", "random": "#1baf7a", "sobol": "#e
 MARKERS = {"grid": "s", "lhs": "o", "random": "^", "sobol": "D"}
 
 
-# ============================================================
-# AMOSTRAGEM DOS PONTOS DE COLOCAÇÃO
-# ============================================================
 def lhs(n, d, gen):
     seg = torch.linspace(0., 1., n + 1)
     u = torch.rand(n, d, generator=gen)
@@ -90,7 +48,6 @@ def lhs(n, d, gen):
 
 
 def grid_shape(n):
-    """Par (nx, nt) com nx*nt = n exatamente, o mais próximo possível de quadrado (nx >= nt)."""
     nt = math.isqrt(n)
     while n % nt:
         nt -= 1
@@ -98,7 +55,6 @@ def grid_shape(n):
 
 
 def sample_unit(method, n, seed):
-    """n pontos em [0,1]^2 (colunas: x, t)."""
     gen = torch.Generator().manual_seed(seed)
     if method == "grid":
         nx, nt = grid_shape(n)
@@ -109,7 +65,6 @@ def sample_unit(method, n, seed):
     if method == "random":
         return torch.rand(n, 2, generator=gen)
     if method == "sobol":
-        # n não é potência de 2 → perde-se parte do balanceamento; mantido para N iguais entre métodos
         return torch.quasirandom.SobolEngine(2, scramble=True, seed=seed).draw(n)
     raise ValueError(method)
 
@@ -121,20 +76,16 @@ def sample_f(method, n, device, seed=B.SEED):
     return x_f.to(device), t_f.to(device)
 
 
-# ============================================================
-# TREINO DE UMA RODADA
-# ============================================================
 def run_one(method, n_f, device, u_ref, seed=B.SEED):
     run_dir = os.path.join(OUT_DIR, f"{method}_n{n_f}")
     os.makedirs(run_dir, exist_ok=True)
 
-    # IC/BC iguais aos de burgers.py; só a colocação muda
     x_ic = torch.linspace(B.X_MIN, B.X_MAX, B.N_X).view(-1, 1).to(device)
     t_bc = torch.linspace(B.T_MIN, B.T_MAX, B.N_T).view(-1, 1).to(device)
-    x_f, t_f = sample_f(method, n_f, device, seed)   # gerador próprio: não consome o RNG global
+    x_f, t_f = sample_f(method, n_f, device, seed)
     pts = (x_ic, t_bc, x_f, t_f)
 
-    B.set_seed(seed)  # mesma inicialização aleatória para todas as rodadas
+    B.set_seed(seed)
     model = B.PINN(width=N_NEURONIOS, n_hidden=N_CAMADAS).to(device)
     tracker = B.TrainingTracker()
 
@@ -166,9 +117,6 @@ def run_one(method, n_f, device, u_ref, seed=B.SEED):
     })
 
 
-# ============================================================
-# CSV
-# ============================================================
 def load_results():
     if not os.path.exists(CSV_PATH):
         return []
@@ -185,11 +133,7 @@ def append_row(row):
         writer.writerow(row)
 
 
-# ============================================================
-# GRÁFICOS
-# ============================================================
 def plot_distribuicoes(n=2000, seed=B.SEED):
-    """Visualização das 4 estratégias com poucos pontos (só ilustrativa)."""
     fig, axes = plt.subplots(1, 4, figsize=(14, 3.4), sharey=True)
     for ax, m in zip(axes, METHODS):
         x_f, t_f = sample_f(m, n, "cpu", seed)
@@ -233,9 +177,6 @@ def plot_metricas(results):
         plt.close(fig)
 
 
-# ============================================================
-# EXECUÇÃO
-# ============================================================
 def main():
     global OUT_DIR, CSV_PATH
 

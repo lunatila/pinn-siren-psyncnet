@@ -1,8 +1,3 @@
-"""Mean and sample standard deviation over seeds, one row per omega_0 (and loss-weight variant).
-
-    python -m siren.summarize results/siren/kdv
-    python -m siren.summarize results/siren/bl/convex
-"""
 import argparse
 import csv
 import glob

@@ -1,18 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Evolução da PINN Variante B (sem difusão, fluxo de Oleinik) no caso não convexo: perfis da rede
-(vermelho tracejado) e da solução analítica (azul contínuo) em t_D = 0.12, 0.23, 0.35 e 0.47.
-
-Não treina nada. Lê de resultados/variante_B/seed_<N>/ os modelos gravados por treinar_variante_b.py
-    checkpoints_adabelief/adabelief_best_upto_epN.pt     (melhor estado até a época N)
-    checkpoints_lbfgs/lbfgs_BEST.pt                      (modelo final)
-e grava em resultados/variante_B/seed_<N>/imagens/, em .png, .pdf e .svg:
-    comparison_analytical_pinn_adabelief_epN     uma figura por época pedida em --epocas
-    comparison_analytical_pinn_lbfgs_BEST        modelo final; o rótulo diz qual das avaliações da função
-                                                 no L-BFGS teve a menor perda
-
-Uso:
-    python figura_variante_b.py --seed 42 --epocas 500 1000
-"""
 import argparse
 import os
 
@@ -28,7 +13,6 @@ N_X = 300
 
 
 def carregar(arquivo):
-    """Rede em float32 (a precisão do treino da Variante B) e o conteúdo do arquivo."""
     dados = torch.load(arquivo, map_location=device, weights_only=False)
     modelo = PINN().to(device)
     modelo.load_state_dict(dados["model_state_dict"])

@@ -15,6 +15,9 @@ from fusion_model_utils import FNO1d, ExpertAttentionFusion, get_expert_outputs
 from pde_benchmarks.psyncnet import models as m
 from pde_benchmarks.psyncnet import train as tr
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 try:
     sys.stdout.reconfigure(line_buffering=True)
 except (AttributeError, ValueError):

@@ -1,21 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Tabela das sementes das PINNs (MLP tanh) dos benchmarks: Burgers, Schrödinger, KdV e Allen-Cahn.
-
-Não treina nada. Lê as métricas gravadas pelas rodadas lançadas por rodar_sementes_benchmarks.py:
-    burgers/resultados/colocacao/seed_<N>/resultados_colocacao.csv        (linha lhs, N_f = 10000)
-    schrodinger/resultados_colocacao/seed_<N>/resultados_colocacao.csv    (linha lhs, N_f = 20000)
-    kdv/resultados/sementes/seed_<N>/resultados/metricas_lhs.json
-    allen_cahn/resultados/sementes/seed_<N>/grid/semente_<N>/metricas.json   (fase 4, modelo final)
-
-Entre sementes: média ± desvio padrão amostral (ddof = 1), mínimo, máximo e razão máx./mín. do MSE e do
-erro L2 relativo. Entram na estatística as sementes 42, 0, 1, 2 e 3; outras sementes que estejam nas
-pastas (por exemplo 1234 no Schrödinger e 44 no Allen-Cahn, as das rodadas das tabelas de cada equação)
-aparecem na tabela, mas ficam fora da estatística.
-
-Uso:
-    python resumir_sementes_benchmarks.py
-Grava resultados/resumo_sementes.json, .csv e .md nesta pasta.
-"""
 import argparse
 import csv
 import glob
@@ -59,7 +41,6 @@ def ler_allen_cahn(pasta, seed):
             "l2_rel_fase1": r["fase1"]["L2_rel"], "l2_rel_fase3": r["fase3"]["L2_rel"]}
 
 
-# benchmark -> (rótulo, pasta das sementes relativa à raiz, função de leitura)
 BENCHMARKS = {
     "burgers":     ("Burgers (5×30, LHS, N_f = 10 000)",
                     os.path.join("burgers", "resultados", "colocacao"), ler_burgers),
@@ -81,7 +62,7 @@ def estatistica(v):
 
 def main():
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # console do Windows
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Tabela das sementes das PINNs dos benchmarks.")
     ap.add_argument("--raiz", default=AQUI, help="pasta que contém burgers/, schrodinger/, kdv/ e allen_cahn/")
     a = ap.parse_args()
@@ -96,7 +77,7 @@ def main():
             try:
                 rodadas.append(ler(pasta, seed))
             except (FileNotFoundError, StopIteration):
-                pass                                   # rodada ainda não concluída
+                pass
         conjunto = [r for r in rodadas if r["seed"] in SEMENTES_DA_ESTATISTICA]
         if not conjunto:
             continue

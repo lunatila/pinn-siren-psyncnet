@@ -1,35 +1,3 @@
-# -*- coding: utf-8 -*-
-"""PINN Variante B para o problema de Buckley-Leverett: EDP sem termo difusivo, com o fluxo
-fracionário substituído pelo seu envelope (condição de entropia de Oleinik),
-
-    dS/dt + d f_Oleinik(S)/dx = 0,    S(x, 0) = 0,    S(0, t) = 1 - Swr.
-
-É o caso não convexo do artigo. Aqui S é a saturação da fase injetada (índice g) e Swr = 0.2 é a
-saturação residual da fase deslocada (índice w); em bl_comum.py o mesmo caso aparece como
-"non_convex", com sor = 0.2.
-
-Abaixo da saturação do choque S*, o fluxo é trocado pela reta σ·S que liga o estado inicial ao ponto
-de tangência (S*, f(S*)); acima de S* vale o fluxo original. A perda é
-
-    L = L_IC + L_BC + L_EDP + L_pos,
-
-em que L_pos penaliza valores de S fora de [0, 1].
-
-Treino em duas etapas: AdaBelief (8000 épocas, com redução da taxa de aprendizado em platôs e corte
-da norma do gradiente) e, a partir do melhor estado, L-BFGS. Tudo em float32.
-A semente controla a inicialização dos pesos e o sorteio de todos os pontos de treino (hipercubo
-latino, sorteado no gerador do dispositivo: os resultados do artigo foram obtidos em GPU).
-
-Uso:
-    python treinar_variante_b.py --seed 42
-
-Saída em resultados/variante_B/seed_<N>/ (ou na pasta dada em --saida):
-    treino_log.txt                       perdas ao longo do treino
-    treino_log.json                      resumo: perdas, iterações, tempos e ambiente
-    checkpoints_adabelief/adabelief_best_upto_epN.pt   melhor estado até a época N (a cada 500 épocas)
-    checkpoints_adabelief/adabelief_BEST.pt            melhor estado do AdaBelief e histórico das perdas
-    checkpoints_lbfgs/lbfgs_BEST.pt                    modelo final e histórico das perdas
-"""
 import argparse
 import json
 import os
@@ -43,25 +11,27 @@ from torch.optim.lr_scheduler import ReduceLROnPlateau
 
 from bl_comum import PASTA_RESULTADOS, PINN, RODADA_B, Registro, device, pasta_rodada
 
-# Caso não convexo (fase injetada: g; fase deslocada: w)
-krw_max = 1.0       # permeabilidade relativa máxima da fase deslocada
-krg_max = 0.7       # permeabilidade relativa máxima da fase injetada
-nu_g = 2            # expoente de Corey da fase injetada
-nu_w = 2            # expoente de Corey da fase deslocada
-Sgr = 0.0           # saturação residual da fase injetada
-Swr = 0.2           # saturação residual da fase deslocada
-mu_g = 0.2          # viscosidade da fase injetada
-mu_w = 1.0          # viscosidade da fase deslocada
+import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
-N_IC = 200          # pontos da condição inicial
-N_BC = 200          # pontos da condição de contorno
-N_F = 20000         # pontos de colocação
-EPOCAS = 8000       # épocas do AdaBelief
-SALVAR_A_CADA = 500 # intervalo, em épocas, entre os modelos intermediários gravados
+krw_max = 1.0
+krg_max = 0.7
+nu_g = 2
+nu_w = 2
+Sgr = 0.0
+Swr = 0.2
+mu_g = 0.2
+mu_w = 1.0
+
+N_IC = 200
+N_BC = 200
+N_F = 20000
+EPOCAS = 8000
+SALVAR_A_CADA = 500
 
 
 def ponto_do_choque():
-    """Saturação do choque S* e inclinação σ da reta de Oleinik (maior inclinação da secante)."""
     S_vals = np.linspace(Sgr, 1 - Swr, 500)
 
     Se = (S_vals - Sgr) / (1 - Sgr - Swr)
@@ -92,13 +62,11 @@ def fluxo_fracionario(Sg):
 
 
 def fluxo_fracionario_oleinik(Sg, S_star, sigma):
-    """Fluxo com o envelope de Oleinik: reta σ·S abaixo de S*, fluxo original acima."""
     fg = fluxo_fracionario(Sg)
     return torch.where(Sg < S_star, sigma * Sg, fg)
 
 
 def lhs(N, lows, highs):
-    """Amostragem por hipercubo latino em d dimensões: tensor (N, d) no intervalo [lows, highs]."""
     d = len(lows)
 
     cut = torch.linspace(0.0, 1.0, N + 1, device=device)
@@ -119,7 +87,6 @@ def lhs(N, lows, highs):
 
 
 def residuo_edp(x, t, model, S_star, sigma):
-    """Resíduo da EDP sem difusão: dS/dt + d f_Oleinik(S)/dx."""
     x.requires_grad_(True)
     t.requires_grad_(True)
 
@@ -129,10 +96,6 @@ def residuo_edp(x, t, model, S_star, sigma):
     fg = fluxo_fracionario_oleinik(Sg, S_star, sigma)
     dfg_dx = torch.autograd.grad(fg, x, grad_outputs=torch.ones_like(fg), create_graph=True)[0]
 
-    # As duas derivadas abaixo não entram no resíduo (a Variante B não tem termo difusivo). Estão aqui porque
-    # estavam nas rodadas do artigo e calculá-las altera o arredondamento em ponto flutuante do treino na
-    # GPU (sem elas, a perda se afasta da original na oitava casa decimal a partir da época 12). Sem elas o
-    # treino continua correto, mas os pesos finais deixam de coincidir bit a bit com os do artigo.
     dSg_dx = torch.autograd.grad(Sg, x, grad_outputs=torch.ones_like(Sg), retain_graph=True, create_graph=True)[0]
     torch.autograd.grad(dSg_dx, x, grad_outputs=torch.ones_like(dSg_dx), create_graph=True)
 
@@ -140,14 +103,12 @@ def residuo_edp(x, t, model, S_star, sigma):
 
 
 def perda(model, pontos, S_star, sigma):
-    """Perda total e as parcelas da condição inicial, do contorno e da EDP."""
     x_ic, t_ic, S_ic, x_bc, t_bc, S_bc, x_f, t_f = pontos
 
     loss_ic = torch.mean((model(x_ic, t_ic) - S_ic)**2)
     loss_bc = torch.mean((model(x_bc, t_bc) - S_bc)**2)
     loss_f = torch.mean(residuo_edp(x_f, t_f, model, S_star, sigma)**2)
 
-    # penalização de valores fora de [0, 1]
     pred_f = model(x_f, t_f)
     loss_pos = torch.mean(torch.relu(-pred_f)**2) + torch.mean(torch.relu(pred_f - 1)**2)
 
@@ -156,7 +117,6 @@ def perda(model, pontos, S_star, sigma):
 
 
 def sincronizar():
-    """Espera a GPU terminar o que está na fila, para a medida de tempo ser correta."""
     if torch.cuda.is_available():
         torch.cuda.synchronize()
 
@@ -190,24 +150,21 @@ def main():
     sigma = torch.tensor(sigma_val, dtype=torch.float32).to(device)
     log(f"Saturação do choque S* = {S_star_val:.4f} | inclinação σ = {sigma_val:.4f}")
 
-    # ---------------------------------------------------------------- pontos de treino
-    # (a ordem dos sorteios faz parte da reprodução: condição inicial, contorno e colocação)
-    x_ic = lhs(N_IC, lows=[0.0], highs=[1.0])              # S(x, 0) = 0
+    x_ic = lhs(N_IC, lows=[0.0], highs=[1.0])
     t_ic = torch.zeros_like(x_ic)
     S_ic = torch.zeros_like(x_ic)
 
-    t_bc = lhs(N_BC, lows=[0.0], highs=[1.0])              # S(0, t) = 1 - Swr
+    t_bc = lhs(N_BC, lows=[0.0], highs=[1.0])
     x_bc = torch.zeros_like(t_bc)
     S_bc = (1 - Swr) * torch.ones_like(t_bc)
 
-    XT_f = lhs(N_F, lows=[0.0, 0.0], highs=[1.0, 1.0])     # (x, t) ∈ [0, 1]²
+    XT_f = lhs(N_F, lows=[0.0, 0.0], highs=[1.0, 1.0])
     x_f = XT_f[:, 0:1]
     t_f = XT_f[:, 1:2]
     pontos = (x_ic, t_ic, S_ic, x_bc, t_bc, S_bc, x_f, t_f)
 
     model = PINN().to(device)
 
-    # ---------------------------------------------------------------- AdaBelief
     optimizer = AdaBelief(model.parameters(), lr=1e-3, eps=1e-16, betas=(0.9, 0.999),
                           weight_decay=1e-4, rectify=False, print_change_log=False)
     scheduler = ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=1000, min_lr=1e-6)
@@ -237,7 +194,7 @@ def main():
             best_loss_adabelief = L
             best_state_adabelief = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
-        if (epoch + 1) % SALVAR_A_CADA == 0:      # melhor estado até esta época (usado em figura_variante_b.py)
+        if (epoch + 1) % SALVAR_A_CADA == 0:
             torch.save({"optimizer": "AdaBelief", "epoch": epoch + 1, "best_loss_upto": best_loss_adabelief,
                         "model_state_dict": best_state_adabelief},
                        os.path.join(pasta_adabelief, f"adabelief_best_upto_ep{epoch + 1}.pt"))
@@ -252,7 +209,6 @@ def main():
     tempo_adabelief = time.perf_counter() - inicio
     log(f"Melhor loss AdaBelief: {best_loss_adabelief:.4e}")
 
-    # ---------------------------------------------------------------- L-BFGS, a partir do melhor estado
     model.load_state_dict(best_state_adabelief)
     lbfgs = torch.optim.LBFGS(model.parameters(), lr=0.05, max_iter=20000,
                               tolerance_grad=1e-15, tolerance_change=1e-15,
@@ -284,11 +240,10 @@ def main():
 
     sincronizar()
     inicio = time.perf_counter()
-    lbfgs.step(closure)            # uma única chamada: o L-BFGS itera até max_iter ou até as tolerâncias
+    lbfgs.step(closure)
     sincronizar()
     tempo_lbfgs = time.perf_counter() - inicio
 
-    # o modelo final é o de menor perda entre todas as avaliações do L-BFGS
     model.load_state_dict(info["best_state"])
     torch.save({"optimizer": "LBFGS", "best_loss": info["best_loss"],
                 "model_state_dict": info["best_state"], "history": hist_lbfgs},

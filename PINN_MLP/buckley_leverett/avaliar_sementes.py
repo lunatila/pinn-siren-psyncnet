@@ -1,30 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Métricas de cada semente das PINNs do Buckley-Leverett (Variantes A e B) e dispersão entre sementes.
-
-Não treina nada: lê os modelos finais gravados por treinar_variante_a.py e treinar_variante_b.py em
-    resultados/<rodada>/seed_<N>/modelos/modelo_adabelief_lbfgs.pt        (Variante A)
-    resultados/variante_B/seed_<N>/checkpoints_lbfgs/lbfgs_BEST.pt        (Variante B)
-
-Métricas (a referência é sempre a solução analítica):
-    MSE, erro absoluto médio (MAE), R² e L2 relativo no domínio, em uma malha de 200 x 200 pontos.
-    Frente: |x_PINN - x_analítico| na primeira travessia descendente do limiar, em x = linspace(0, 1, 10001),
-            nos tempos t = 0.12, 0.23, 0.35 e 0.47. Limiar = (Sw_inicial + Sw_frente) / 2 nos casos com choque;
-            no côncavo (rarefação pura) usam-se as isolinhas Sw = 0.5 e Sw = 0.25.
-    Massa:  |V_PINN - V_analítico| / V_analítico, com V = ∫ Sw dx (trapézio, 20001 pontos),
-            em t = 0.05, 0.10, ..., 0.50 antes do breakthrough.
-    Breakthrough: primeiro t em que Sw(1, t) sobe acima do limiar.
-Dentro de cada semente, frente e massa são média ± desvio padrão amostral sobre os tempos.
-Entre sementes: média ± desvio padrão amostral (ddof = 1) dos valores das sementes, mais mínimo e máximo.
-
-As duas variantes são avaliadas como nas rodadas do artigo: a Variante A em float64, contra a solução
-de Welge de bl_comum.py, com t ∈ [1e-4, 1] no MSE; a Variante B em float32, contra a solução analítica
-discretizada em 1000 saturações, com t ∈ [0.01, 1] no MSE.
-
-Uso:
-    python avaliar_sementes.py --seeds 42 0 1 2 3
-
-Grava resumo_sementes.json, resumo_sementes.csv e resumo_sementes.md na pasta de resultados.
-"""
 import argparse
 import csv
 import json
@@ -47,11 +20,9 @@ ROTULOS = {
     RODADA_B:             "Não convexo B (Oleinik, sem difusão)",
 }
 
-# grandezas resumidas entre sementes
 CAMPOS_ENTRE_SEMENTES = ["mse", "mae", "r2", "l2_rel", "frente_abs_media", "frente_sinal_media", "massa_rel_media",
                          "massa_sinal_media", "massa_rel_ultimo_t", "iso025_abs_media", "t_bt_pinn",
                          "loss_final", "lbfgs_iter", "lbfgs_aval"]
-# colunas do CSV (uma linha por rodada e semente)
 CAMPOS_CSV = ["mse", "r2", "l2_rel", "frente_abs_media", "frente_abs_dp", "frente_sinal_media", "frente_n_validos",
               "massa_rel_media", "massa_rel_dp", "massa_sinal_media", "massa_rel_ultimo_t", "iso025_abs_media",
               "iso025_abs_dp", "t_bt_welge", "t_bt_pinn", "loss_adabelief", "loss_final", "lbfgs_iter",
@@ -59,7 +30,6 @@ CAMPOS_CSV = ["mse", "r2", "l2_rel", "frente_abs_media", "frente_abs_dp", "frent
 
 
 def media_dp(v):
-    """Média e desvio padrão amostral dos valores finitos."""
     v = np.asarray([x for x in v if x is not None and np.isfinite(x)], float)
     if v.size == 0:
         return float("nan"), float("nan")
@@ -67,13 +37,10 @@ def media_dp(v):
 
 
 def n_cruzamentos(s, limiar):
-    """Número de vezes que o perfil cruza o limiar (mais de 1 indica perfil não monótono)."""
     return int(np.sum(np.diff(np.sign(s - limiar)) != 0))
 
 
-# ------------------------------------------------------------------ Variante A
 def ler_log_variante_a(caminho):
-    """Perdas, contagem do L-BFGS e erro no domínio gravados por treinar_variante_a.py."""
     out = {"loss_adabelief": None, "loss_final": None, "lbfgs_iter": None, "lbfgs_aval": None,
            "grad_max": None, "mse_log": None, "r2_log": None}
     if not os.path.isfile(caminho):
@@ -94,7 +61,6 @@ def ler_log_variante_a(caminho):
 
 
 def avaliar_variante_a(rodada, pasta):
-    """Métricas do modelo final da Variante A gravado em pasta/modelos."""
     caso, eps = RODADAS_A[rodada]
     c = CASOS[caso]
     W = welge(c)
@@ -104,20 +70,17 @@ def avaliar_variante_a(rodada, pasta):
     choque = W["sw_frente"] > sw_ini + 1e-2
     limiar = (sw_ini + W["sw_frente"]) / 2 if choque else 0.5
 
-    # erro no domínio (mesma malha do script de treino)
     X, T = np.meshgrid(np.linspace(0, 1, 200), np.linspace(EPS_CANTO, 1, 200))
     sw_pinn, sw_ref = prever(m, X, T), W["sw_xt"](X.ravel(), T.ravel())
     r2, mse, l2 = (float(v) for v in metricas(sw_pinn, sw_ref))
     mae = float(np.mean(np.abs(sw_pinn - sw_ref)))
 
-    # breakthrough (define também os tempos válidos para a frente e para a massa)
     tt = np.linspace(0, 1, 100001)
     t_bt_w = travessia(tt, W["sw_xt"](np.ones_like(tt), tt), limiar, descendo=False)
     t_bt_p = travessia(tt, prever(m, np.ones_like(tt), tt), limiar, descendo=False)
-    t_lim_frente = t_bt_w if np.isfinite(t_bt_w) else np.inf    # nan: o limiar não chega a x = 1 em t ≤ 1
-    t_lim_massa = 1 / max(W["v_choque"], W["dfw"](sw_ini))      # primeira chegada de qualquer saturação a x = 1
+    t_lim_frente = t_bt_w if np.isfinite(t_bt_w) else np.inf
+    t_lim_massa = 1 / max(W["v_choque"], W["dfw"](sw_ini))
 
-    # posição da frente
     xf = np.linspace(0, 1, 10001)
     f_tempos, f_erro, f_cruz = [], [], []
     for t in TEMPOS_PERFIS:
@@ -132,7 +95,6 @@ def avaliar_variante_a(rodada, pasta):
     f_abs = [abs(e) for e in f_erro]
     fm, fd = media_dp(f_abs)
 
-    # balanço de massa
     xm = np.linspace(0, 1, 20001)
     m_tempos, m_rel, m_sinal = [], [], []
     for k in range(1, 11):
@@ -158,7 +120,7 @@ def avaliar_variante_a(rodada, pasta):
            "massa_rel_ultimo_t": m_rel[-1] if m_rel else float("nan"),
            "t_bt_welge": t_bt_w, "t_bt_pinn": t_bt_p}
 
-    if not choque:      # côncavo: segunda isolinha (Sw = 0.25), mesma regra de travessia
+    if not choque:
         e = []
         for t in TEMPOS_PERFIS:
             xa = travessia(xf, W["sw_xt"](xf, t), 0.25, descendo=True)
@@ -169,14 +131,12 @@ def avaliar_variante_a(rodada, pasta):
         res["iso025_sinal_media"] = media_dp(e)[0]
 
     res.update(ler_log_variante_a(os.path.join(pasta, "treino_log.txt")))
-    if res["mse_log"] is not None:      # o log tem 5 algarismos significativos
+    if res["mse_log"] is not None:
         res["mse_confere_com_log"] = bool(abs(res["mse_log"] - mse) <= 6e-5 * mse)
     return res
 
 
-# ------------------------------------------------------------------ Variante B
 def avaliar_variante_b(pasta):
-    """Métricas do modelo final da Variante B gravado em pasta/checkpoints_lbfgs."""
     interp, v_choque, s_frente = referencia_variante_b()
     ck = torch.load(os.path.join(pasta, "checkpoints_lbfgs", "lbfgs_BEST.pt"), map_location=device,
                     weights_only=False)
@@ -194,7 +154,6 @@ def avaliar_variante_b(pasta):
     def analitica(x, t):
         return np.asarray(interp(np.asarray(x) / t), dtype=np.float64)
 
-    # erro no domínio
     x_err, t_err = np.linspace(0, 1, 200), np.linspace(0.01, 1.0, 200)
     Sp = np.concatenate([pinn(x_err, t) for t in t_err])
     Sa = np.concatenate([analitica(x_err, t) for t in t_err])
@@ -204,7 +163,6 @@ def avaliar_variante_b(pasta):
     t_bt = 1.0 / v_choque
     limiar = (0.0 + s_frente) / 2
 
-    # posição da frente
     xf = np.linspace(0, 1, 10001)
     f_erro, f_cruz = [], []
     for t in TEMPOS_PERFIS:
@@ -217,7 +175,6 @@ def avaliar_variante_b(pasta):
         f_cruz.append(n_cruzamentos(sp_t, limiar))
     fm, fd = media_dp(np.abs(f_erro))
 
-    # balanço de massa
     xm = np.linspace(0.0, 1.0, 20001)
     m_tempos, m_rel, m_sinal = [], [], []
     for k in range(1, 11):
@@ -230,7 +187,6 @@ def avaliar_variante_b(pasta):
         m_sinal.append(float((vp - va) / va))
     mm, md = media_dp(m_rel)
 
-    # breakthrough
     tt = np.linspace(1e-6, 1, 100001)
     t_bt_p = travessia(tt, pinn(np.ones_like(tt), tt), limiar, descendo=False)
 
@@ -254,9 +210,7 @@ def avaliar_variante_b(pasta):
     return res
 
 
-# ------------------------------------------------------------------ resumo
 def estatistica(linhas, campo):
-    """Média, desvio padrão amostral, mínimo e máximo de um campo entre as sementes."""
     v = np.asarray([r.get(campo) for r in linhas if r.get(campo) is not None and np.isfinite(r.get(campo))], float)
     if v.size == 0:
         return None
@@ -266,7 +220,6 @@ def estatistica(linhas, campo):
 
 
 def razoes_a_sobre_b(sem_a, sem_b, entre_a, entre_b):
-    """Quantas vezes o erro da Variante A é maior que o da Variante B no caso não convexo."""
     campos = ["frente_abs_media", "massa_rel_media", "mse"]
     pa = {r["seed"]: r for r in sem_a}
     pb = {r["seed"]: r for r in sem_b}
@@ -291,7 +244,6 @@ def fmt_pm(media, dp, nd=2):
 
 
 def tabela_md(rotulo, por_seed, entre, avisos):
-    """Tabela em Markdown de uma rodada: uma linha por semente e o resumo entre sementes."""
     md = [f"## {rotulo}", ""] + [f"- {a}" for a in avisos] + ([""] if avisos else [])
     md += ["| Rodada | MSE | R² | \\|Erro da frente\\| (média ± dp nos tempos) | Erro médio da frente (com sinal) | "
            "Erro rel. de massa (média ± dp) | t_bt PINN | Perda final | L-BFGS it. / aval. |",
@@ -339,7 +291,7 @@ def tabela_md(rotulo, por_seed, entre, avisos):
 
 def main():
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # console do Windows
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Métricas por semente das PINNs do Buckley-Leverett.")
     ap.add_argument("--seeds", nargs="+", type=int, default=[42, 0, 1, 2, 3])
     ap.add_argument("--resultados", default=PASTA_RESULTADOS, help="pasta com <rodada>/seed_<N>/")
@@ -378,7 +330,6 @@ def main():
                                   "avisos": avisos}
         md += tabela_md(ROTULOS[rodada], por_seed, entre, avisos)
 
-    # razões A / B no caso não convexo
     cA, cB = saida["casos"].get("non_convex"), saida["casos"].get(RODADA_B)
     if cA and cB:
         razoes = razoes_a_sobre_b(cA["sementes"], cB["sementes"], cA["entre_sementes"], cB["entre_sementes"])

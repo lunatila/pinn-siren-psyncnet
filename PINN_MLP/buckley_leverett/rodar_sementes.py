@@ -1,16 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Treina as PINNs do Buckley-Leverett para várias sementes.
-
-Para cada rodada e semente chama treinar_variante_a.py (rodadas convex, non_convex, concave,
-non_convex_eps1e-2 e non_convex_eps1e-3) ou treinar_variante_b.py (rodada variante_B).
-Cada treino grava em resultados/<rodada>/seed_<N>/. Rodadas que já têm o modelo final são puladas,
-a menos que se use --forcar.
-
-Uso (as cinco sementes do artigo, duas rodadas em paralelo na mesma GPU):
-    python rodar_sementes.py --seeds 42 0 1 2 3 --workers 2
-Só algumas rodadas:
-    python rodar_sementes.py --rodadas non_convex variante_B --seeds 42
-"""
 import argparse
 import os
 import subprocess

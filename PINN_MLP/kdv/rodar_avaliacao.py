@@ -1,23 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-Estudo dos pontos de colocação da equação de Korteweg-de Vries.
-
-Roda korteweg_de_vries_mini_batch.py para cada tipo de amostragem dos pontos de colocação
-(grid, lhs, random, sobol), em sequência, e monta a tabela comparativa das métricas.
-A rodada 'lhs' com a semente 42 é a rodada do artigo (MSE = 1.7583e-04).
-
-Uso:
-    python rodar_avaliacao.py                 # roda as que ainda não têm resultado
-    python rodar_avaliacao.py --refazer       # roda todas de novo
-    python rodar_avaliacao.py grid sobol      # roda só as escolhidas
-    python rodar_avaliacao.py --seed 0 --saida estudo_seed_0   # outra semente, em outra pasta
-
-Saídas (dentro da pasta de saída; padrão: a pasta deste script):
-    logs/<amostragem>.log                 # saída completa de cada treino
-    resultados/metricas_<amostragem>.json # métricas de cada treino
-    resultados/comparacao_amostragens.csv # tabela comparativa
-"""
-
 import os
 import sys
 import csv
@@ -52,7 +32,6 @@ os.makedirs('resultados', exist_ok=True)
 refazer  = args.refazer
 pedidas  = args.amostragens or AMOSTRAGENS
 
-# sem janelas: as figuras são só salvas em plotagens/<amostragem>/
 env = dict(os.environ, MPLBACKEND='Agg', PYTHONIOENCODING='utf-8')
 
 for amostragem in pedidas:
@@ -72,7 +51,6 @@ for amostragem in pedidas:
     else:
         print(f"[{amostragem}] concluído.", flush=True)
 
-### Tabela comparativa
 
 linhas = []
 for amostragem in AMOSTRAGENS:

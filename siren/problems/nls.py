@@ -1,5 +1,3 @@
-"""Nonlinear Schrodinger equation i h_t + 0.5 h_xx + |h|^2 h = 0, h = u + i v, x in [-5, 5], t in [0, pi/2],
-h(x, 0) = 2 sech(x), periodic in x. The network has two outputs, u and v."""
 import math
 
 import numpy as np
@@ -72,7 +70,6 @@ def loss(model, d, cfg):
 
 
 def _invariants(H, x):
-    """Mass, momentum and energy with a spectral derivative (the reference grid is periodic and uniform)."""
     dx = x[1] - x[0]
     k = 2 * np.pi * np.fft.fftfreq(x.size, d=dx)
     H_x = np.fft.ifft(1j * k[:, None] * np.fft.fft(H, axis=0), axis=0)

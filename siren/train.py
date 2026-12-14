@@ -1,12 +1,3 @@
-"""Train SIREN PINNs.
-
-    python -m siren.train burgers --seeds 42 0 1 2 3
-    python -m siren.train kdv --omegas 1 2 4 6 9 12 20 30 --seeds 42 0 1
-    python -m siren.train bl --case convex --seeds 42 0 1 2 3
-
-Each run writes model_final.pth, history.csv, summary.json and snapshots/*.npz (predictions on the evaluation
-grid) to <out>/<problem>/omega_<w>/seed_<s>; completed runs are skipped.
-"""
 import argparse
 import csv
 import json
@@ -60,7 +51,6 @@ def float64_predictor(model):
 
 
 def train_one(problem, cfg, seed, run_dir, grid, ref=None):
-    """grid = (x, t) of the snapshots; ref = reference solution on that grid (benchmarks only)."""
     os.makedirs(os.path.join(run_dir, "snapshots"), exist_ok=True)
     set_seed(seed)
     data = problem.training_data(cfg, device)

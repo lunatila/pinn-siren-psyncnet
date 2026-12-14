@@ -17,7 +17,7 @@ manuscript (R2). There is one folder per equation:
 
 The SIREN runs and the PSyncNet v2 / FNO surrogates are not in this folder.
 
-The comments, the command-line help, and the names of the output files are in Portuguese. A short glossary:
+The command-line help and the names of the output files are in Portuguese. A short glossary:
 *rodada* = run, *semente* = seed, *treinar* = train, *avaliar* = evaluate, *resumo* / *resumir* = summary /
 summarize, *resultados* = results, *saída* = output, *figura* = figure, *colocação* = collocation,
 *amostragem* = sampling, *estudo* = study.
@@ -91,7 +91,7 @@ Values to compare with (global MSE against the analytical solution):
 
 With the same GPU and package versions, the Buckley–Leverett trainings reproduce the weights of the paper bit for
 bit. For this reason the training scripts keep three details of the original runs that do not change the method but
-do change the floating-point rounding; each is marked by a comment in the code:
+do change the floating-point rounding:
 
 - in `treinar_variante_a.py`, the network is instantiated twice (the first instance is discarded) and the loss is
   evaluated once before training;
