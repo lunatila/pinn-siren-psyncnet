@@ -1,0 +1,7 @@
+# Versions used for the runs of the paper (Python 3.14, Windows 11, NVIDIA GeForce RTX 3050 6 GB, CUDA 13.0).
+# Install the PyTorch build that matches your CUDA version from https://pytorch.org.
+torch==2.12.1
+numpy==2.5.1            # minimum: 2.0 (np.trapezoid)
+scipy==1.18.0           # minimum: 1.15 (rng argument of scipy.stats.qmc)
+matplotlib==3.11.0
+adabelief-pytorch==0.2.1
