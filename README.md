@@ -7,7 +7,8 @@ Code for the parameter-aware surrogates of the paper
 The repository reproduces the surrogate results of the paper: PSyncNet v2 (three FNO experts, one per physical
 parameter, combined by an attention fusion) and a single parameter-conditioned FNO of the same size, each trained
 with the data loss only and fine-tuned with the discrete Godunov residual, evaluated by free autoregressive rollout
-on 200 jointly sampled test cases (Table 5 of the paper).
+on 200 jointly sampled test cases (Table 5 of the paper). It also contains the SIREN PINNs of the paper (section 4
+below).
 
 ## Installation
 
@@ -73,6 +74,35 @@ metrics are written to `results/axis_only/`. Each stage can also be run alone wi
 Training is not bit-for-bit reproducible across GPUs; the spread between seeds reported in the paper (Table 5 and
 Fig. 4) is the reference for comparing a new run.
 
+## 4. SIREN PINNs
+
+`siren/` trains the SIREN PINNs of the paper on the three Buckley–Leverett cases and on the four benchmarks (Burgers,
+Allen–Cahn, KdV, NLS). Training has two stages: AdaBelief, then L-BFGS with a strong Wolfe line search, each one
+keeping its best state. The configurations in `siren/problems/` are those of the paper.
+
+```bash
+python -m siren.train bl --case convex            # also non_convex, concave
+python -m siren.train burgers                     # also allen_cahn, kdv, nls
+python -m siren.train kdv --omegas 1 2 4 6 9 12 20 30 --seeds 42
+python -m siren.train bl --case concave --smoke   # quick check that the pipeline runs
+```
+
+The default seeds are 42, 0, 1, 2, 3. Each run writes the final model, the loss history, a `summary.json` with the
+metrics, and the predictions at intermediate iterations to `results/siren/<problem>/omega_<w>/seed_<s>/`. The
+benchmark references are the data sets of Raissi et al. (2019), downloaded to `data/raissi/` on first use.
+
+```bash
+python -m siren.summarize results/siren/bl/convex     # mean ± standard deviation over seeds, per ω0
+python -m siren.evaluate_bl --case convex results/siren/bl/convex/omega_12/seed_*/model_final.pth
+python -m siren.plot results/siren/bl/convex/omega_12/seed_42
+```
+
+The Buckley–Leverett metrics (MSE on a 200 × 200 grid, front-position error at *t* = 0.12, 0.23, 0.35, 0.47, and
+mass-balance error before breakthrough) are computed against the Welge solution in double precision, as in the
+paper. In the convex case the run with weight 10 on the initial condition is replaced by the one with weight 10 on
+the boundary condition when the inlet saturation error exceeds 0.1. As for the surrogates, training is not
+bit-for-bit reproducible across GPUs; the spread between seeds reported in the paper is the reference.
+
 ## Layout
 
 | Path | Content |
@@ -85,6 +115,9 @@ Fig. 4) is the reference for comparing a new run.
 | `pde_benchmarks/psyncnet/models.py` | FNO experts, attention fusion, PSyncNet v2, and the conditioned FNO |
 | `evaluate_bl.py`, `pde_benchmarks/psyncnet/bl_matched.py` | rollout, breakthrough, front, and volume metrics |
 | `scripts/` | the three entry points above |
+| `siren/model.py`, `siren/training.py` | SIREN network and the AdaBelief + L-BFGS training |
+| `siren/problems/` | configuration, training points, residual, and metrics of each problem |
+| `siren/train.py`, `summarize.py`, `evaluate_bl.py`, `plot.py` | the SIREN entry points above |
 | `checkpoints/bl/` | trained models of seed 0 |
 
 ## Citation
